@@ -1,0 +1,181 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1784738975367,
+      "tag": "0000_cool_alex_power",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1784739961069,
+      "tag": "0001_careless_deathstrike",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1785834006581,
+      "tag": "0002_nosy_anthem",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1786986486964,
+      "tag": "0003_gorgeous_diamondback",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1786986686277,
+      "tag": "0004_zippy_glorian",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1787122203175,
+      "tag": "0005_certain_northstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1787122510420,
+      "tag": "0006_classy_trish_tilby",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1787122829727,
+      "tag": "0007_green_rogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1787122934266,
+      "tag": "0008_sloppy_ultimo",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1787124384700,
+      "tag": "0009_curved_the_fury",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1787130460526,
+      "tag": "0010_nasty_captain_marvel",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1787152556591,
+      "tag": "0011_thick_old_lace",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1787155462999,
+      "tag": "0012_youthful_epoch",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1787157501962,
+      "tag": "0013_woozy_madrox",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1787160318839,
+      "tag": "0014_yummy_jasper_sitwell",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1787161328820,
+      "tag": "0015_blue_forge",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1787165067536,
+      "tag": "0016_bizarre_zombie",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1788609452655,
+      "tag": "0017_tiresome_arclight",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1789976125641,
+      "tag": "0018_lethal_firestar",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1789982611676,
+      "tag": "0019_nervous_wolfsbane",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1789982657672,
+      "tag": "0020_daily_expediter",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1790134236967,
+      "tag": "0021_high_shiva",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1790409812667,
+      "tag": "0022_absurd_shooting_star",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1790589284422,
+      "tag": "0023_large_sabretooth",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1793673764681,
+      "tag": "0024_volatile_tag",
+      "breakpoints": true
+    }
+  ]
+}

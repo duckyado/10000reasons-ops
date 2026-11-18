@@ -1,0 +1,2 @@
+ALTER TABLE `reconcile_rows` MODIFY COLUMN `status` enum('match','discrepancy','missing_site','missing_utak','unit_mismatch','needs_review') NOT NULL;--> statement-breakpoint
+ALTER TABLE `reconcile_rows` ADD `matchNote` text;

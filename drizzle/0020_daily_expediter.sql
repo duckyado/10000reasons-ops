@@ -1,0 +1,1 @@
+ALTER TABLE `owner_notifications` ADD CONSTRAINT `owner_notifications_alertKey_unique` UNIQUE(`alertKey`);

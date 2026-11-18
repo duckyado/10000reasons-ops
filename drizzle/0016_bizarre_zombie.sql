@@ -1,0 +1,1 @@
+ALTER TABLE `ingredient_packs` ADD `purchaseCost` decimal(12,2);

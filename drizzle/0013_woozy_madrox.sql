@@ -1,0 +1,1 @@
+ALTER TABLE `leave_requests` MODIFY COLUMN `leaveType` enum('regular','emergency','sick','overtime','undertime','early_in','early_out','others') NOT NULL;

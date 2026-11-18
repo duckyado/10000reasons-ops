@@ -1,0 +1,1 @@
+ALTER TABLE `lab_student_promo_settings` MODIFY COLUMN `minimumSlipAmount` decimal(12,2) NOT NULL DEFAULT '900';

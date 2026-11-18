@@ -1,0 +1,1 @@
+ALTER TABLE `roster_periods` ADD `staffEditsLocked` boolean DEFAULT false NOT NULL;
