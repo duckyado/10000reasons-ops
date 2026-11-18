@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
 import { alias } from "drizzle-orm/mysql-core";
 import {
   IngredientPack,
@@ -9,6 +10,7 @@ import {
   InsertPortioningWasteLog,
   InsertStockRequest,
   InsertUser,
+  User,
   InventoryItem,
   PackAllocation,
   StockRequest,
@@ -53,12 +55,41 @@ import { buildComparisonCategorySummary, findSharpWeeklyDrops, getDropPercent } 
 import { LAB_PROMO_DEFAULTS, dateKey as promoDateKey, manilaDateKey } from "../shared/labStudentPromo";
 import { runInventoryReset } from "./inventoryReset";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+let _db: MySql2Database<Record<string, unknown>> | null = null;
+let _pool: mysql.Pool | null = null;
+
+/** TiDB Cloud (and most hosted MySQL) require an encrypted connection. */
+function poolOptionsFromUrl(databaseUrl: string): mysql.PoolOptions {
+  const url = new URL(databaseUrl);
+  const host = url.hostname;
+  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1";
+  const sslDisabled = url.searchParams.get("ssl") === "false";
+  url.searchParams.delete("ssl");
+  return {
+    uri: url.toString(),
+    timezone: "Z",
+    connectionLimit: 5,
+    enableKeepAlive: true,
+    ...(isLocal || sslDisabled ? {} : { ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true } }),
+  };
+}
+
+export function getPool() {
+  if (!_pool && ENV.databaseUrl) {
+    _pool = mysql.createPool(poolOptionsFromUrl(ENV.databaseUrl));
+    // Read and write all timestamps in UTC, whatever the database's own clock is.
+    _pool.on("connection", connection => {
+      connection.query("SET time_zone = '+00:00'");
+    });
+  }
+  return _pool;
+}
 
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
+  if (!_db) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      const pool = getPool();
+      if (pool) _db = drizzle(pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -68,42 +99,11 @@ export async function getDb() {
 }
 
 // ─── Users ────────────────────────────────────────────────────────────────────
-export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) throw new Error("User openId is required for upsert");
-  const db = await getDb();
-  if (!db) return;
-
-  const values: InsertUser = { openId: user.openId };
-  // Owner is always auto-approved; new users default to isApproved=0
-  if (user.openId === ENV.ownerOpenId) {
-    values.isApproved = 1;
-  }
-  const updateSet: Record<string, unknown> = {};
-  const textFields = ["name", "email", "loginMethod"] as const;
-  type TextField = (typeof textFields)[number];
-  const assignNullable = (field: TextField) => {
-    const value = user[field];
-    if (value === undefined) return;
-    const normalized = value ?? null;
-    values[field] = normalized;
-    updateSet[field] = normalized;
-  };
-  textFields.forEach(assignNullable);
-  if (user.lastSignedIn !== undefined) {
-    values.lastSignedIn = user.lastSignedIn;
-    updateSet.lastSignedIn = user.lastSignedIn;
-  }
-  if (user.role !== undefined) {
-    values.role = user.role;
-    updateSet.role = user.role;
-  } else if (user.openId === ENV.ownerOpenId) {
-    values.role = "manager";
-    updateSet.role = "manager";
-  }
-  if (!values.lastSignedIn) values.lastSignedIn = new Date();
-  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
-
-  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
+/** Never send password hashes to the browser. */
+export type SafeUser = Omit<User, "passwordHash"> & { hasPassword: boolean };
+export function toSafeUser(user: User): SafeUser {
+  const { passwordHash, ...rest } = user;
+  return { ...rest, hasPassword: Boolean(passwordHash) };
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -113,10 +113,128 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getUserByUsername(username: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.username, username)).limit(1);
+  return result[0];
+}
+
+/** Approved accounts first, so a Google sign-in links to the account in use. */
+export async function getUsersByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(users)
+    .where(sql`LOWER(${users.email}) = ${email.toLowerCase()}`)
+    .orderBy(desc(users.isApproved), desc(users.lastSignedIn));
+}
+
+export async function touchUserLastSignedIn(userId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, userId));
+}
+
+/**
+ * Google sign-in: reuse the account already linked to this Google ID, else the
+ * existing account with the same email (how Manus users carry over), else
+ * create a new account waiting for manager approval.
+ */
+export async function findOrCreateGoogleUser(input: { googleId: string; email: string; name: string | null; isOwner: boolean }) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const openId = `google:${input.googleId}`;
+  const now = new Date();
+  let user = await getUserByOpenId(openId);
+  if (!user) {
+    const [byEmail] = await getUsersByEmail(input.email);
+    if (byEmail) {
+      await db.update(users).set({ openId }).where(eq(users.id, byEmail.id));
+      user = { ...byEmail, openId };
+    }
+  }
+  if (!user) {
+    await db.insert(users).values({
+      openId,
+      name: input.name,
+      email: input.email,
+      loginMethod: "google",
+      role: input.isOwner ? "manager" : "staff",
+      isApproved: input.isOwner ? 1 : 0,
+      lastSignedIn: now,
+    });
+    user = await getUserByOpenId(openId);
+    if (!user) throw new Error("Could not create the account.");
+    return user;
+  }
+  const update: Partial<InsertUser> = { lastSignedIn: now, email: input.email };
+  if (!user.name && input.name) update.name = input.name;
+  if (!user.loginMethod) update.loginMethod = "google";
+  if (input.isOwner) {
+    update.role = "manager";
+    update.isApproved = 1;
+  }
+  await db.update(users).set(update).where(eq(users.id, user.id));
+  return { ...user, ...update } as User;
+}
+
+export async function createStaffLoginUser(input: {
+  name: string;
+  username: string;
+  passwordHash: string;
+  role: "staff" | "head_chef" | "manager";
+  email: string | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(users).values({
+    openId: `local:${input.username}`,
+    name: input.name,
+    email: input.email,
+    username: input.username,
+    passwordHash: input.passwordHash,
+    loginMethod: "password",
+    role: input.role,
+    isApproved: 1,
+  });
+  return getUserByUsername(input.username);
+}
+
+/** Give any account (including Google accounts) a staff login, or change it. */
+export async function setUserStaffLogin(userId: number, input: { username?: string; passwordHash?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const set: Partial<InsertUser> = {};
+  if (input.username !== undefined) set.username = input.username;
+  if (input.passwordHash !== undefined) set.passwordHash = input.passwordHash;
+  if (Object.keys(set).length === 0) return;
+  await db.update(users).set(set).where(eq(users.id, userId));
+}
+
+export async function updateUserProfile(userId: number, input: { name?: string; email?: string | null }) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const set: Partial<InsertUser> = {};
+  if (input.name !== undefined) set.name = input.name;
+  if (input.email !== undefined) set.email = input.email;
+  if (Object.keys(set).length === 0) return;
+  await db.update(users).set(set).where(eq(users.id, userId));
+}
+
 export async function getAllUsers() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(users).orderBy(users.name);
+  const rows = await db.select().from(users).orderBy(users.name);
+  return rows.map(toSafeUser);
 }
 
 export async function getApprovedRosterUsers() {
@@ -502,7 +620,11 @@ export async function reviewStockRequests(input: {
       await tx.update(stockRequests).set(data as any).where(eq(stockRequests.id, request.id));
     }
   });
-  return { reviewed: selected.length, skipped: input.ids.length - selected.length };
+  return {
+    reviewed: selected.length,
+    skipped: input.ids.length - selected.length,
+    declined: input.approved ? [] : selected.map(({ id, itemName, quantityNeeded, unit, submittedById }) => ({ id, itemName, quantityNeeded, unit, submittedById })),
+  };
 }
 
 export async function reRequestStock(id: number, requesterId: number) {

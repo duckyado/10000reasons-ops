@@ -2,6 +2,22 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createStockRequest, getStockRequests, reRequestStock, reviewStockRequests } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
+import { getPublicBaseUrl } from "../_core/cookies";
+import { ENV } from "../_core/env";
+import { notifyStockDeclines } from "../staffNotifications";
+import type { TrpcContext } from "../_core/context";
+
+type ReviewResult = Awaited<ReturnType<typeof reviewStockRequests>>;
+
+/** Tell staff about declined requests without making the reviewer wait. */
+function announceDeclines(result: ReviewResult, remarks: string | undefined, ctx: TrpcContext & { user: NonNullable<TrpcContext["user"]> }) {
+  if (result.declined.length === 0) return;
+  const reviewerName = ctx.user.name?.trim() || (ctx.user.role === "head_chef" ? "The Head Chef" : "The Manager");
+  const appUrl = getPublicBaseUrl(ctx.req, ENV.appUrl);
+  void notifyStockDeclines(result.declined, remarks, reviewerName, appUrl).catch(error =>
+    console.warn("[Notify] Stock decline notifications failed:", String(error))
+  );
+}
 
 export const stockRequestsRouter = router({
   list: protectedProcedure
@@ -49,7 +65,8 @@ export const stockRequestsRouter = router({
       if (!input.approved && !input.remarks?.trim()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Please provide a reason when rejecting a request" });
       }
-      const result = await reviewStockRequests({ ids: [input.id], approved: input.approved, reviewerId: ctx.user.id, reviewerRole: "head_chef", remarks: input.remarks });
+      const { declined, ...result } = await reviewStockRequests({ ids: [input.id], approved: input.approved, reviewerId: ctx.user.id, reviewerRole: "head_chef", remarks: input.remarks });
+      announceDeclines({ ...result, declined }, input.remarks, ctx);
       return { success: true, ...result };
     }),
 
@@ -68,7 +85,8 @@ export const stockRequestsRouter = router({
       if (!input.approved && !input.remarks?.trim()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Please provide a reason when rejecting a request" });
       }
-      const result = await reviewStockRequests({ ids: [input.id], approved: input.approved, reviewerId: ctx.user.id, reviewerRole: "manager", remarks: input.remarks });
+      const { declined, ...result } = await reviewStockRequests({ ids: [input.id], approved: input.approved, reviewerId: ctx.user.id, reviewerRole: "manager", remarks: input.remarks });
+      announceDeclines({ ...result, declined }, input.remarks, ctx);
       return { success: true, ...result };
     }),
 
@@ -85,13 +103,14 @@ export const stockRequestsRouter = router({
       if (!input.approved && !input.remarks?.trim()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Enter one common rejection reason for the selected requests" });
       }
-      const result = await reviewStockRequests({
+      const { declined, ...result } = await reviewStockRequests({
         ids: input.ids,
         approved: input.approved,
         reviewerId: ctx.user.id,
         reviewerRole: ctx.user.role,
         remarks: input.remarks,
       });
+      announceDeclines({ ...result, declined }, input.remarks, ctx);
       return { success: true, ...result };
     }),
 

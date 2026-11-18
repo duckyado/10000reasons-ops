@@ -1,6 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
-import { Button } from "@/components/ui/button";
+import NotificationBell from "@/components/NotificationBell";
 import { useEffect } from "react";
 import { useLocation, Link } from "wouter";
 import { Loader2, LayoutDashboard, Package, Scissors, ShoppingCart, CalendarDays, Users, LogOut, Menu, ClipboardList, Activity, History, BellRing, TicketPercent } from "lucide-react";
@@ -24,8 +23,6 @@ const navItems = [
   { href: "/reconcile-history", label: "Reconcile History", icon: History, roles: ["manager"] },
   { href: "/owner-alerts", label: "Owner Alerts", icon: BellRing, roles: ["manager"] },
 ];
-
-// Remove the misplaced line at end of file
 
 const roleBadgeMap: Record<string, { label: string; color: string }> = {
   manager: { label: "Manager", color: "bg-primary/20 text-primary" },
@@ -68,7 +65,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col h-full">
       {/* Logo */}
       <div className="px-3 py-4 border-b border-sidebar-border">
-        <img src="/manus-storage/10000-reasons-full-logo_617a783d.png" alt="10,000 Reasons Cafe — Not Just Coffee" className="w-full h-20 rounded-xl border border-[#d9b55a]/35 object-cover object-[50%_52%] shadow-[0_8px_24px_rgba(0,0,0,0.18)]" />
+        <img src="/logo.png" alt="10,000 Reasons Cafe — Not Just Coffee" className="w-full h-20 rounded-xl border border-[#d9b55a]/35 object-cover object-[50%_52%] shadow-[0_8px_24px_rgba(0,0,0,0.18)]" />
       </div>
 
       {/* Nav */}
@@ -109,6 +106,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {badge.label}
             </span>
           </div>
+          <NotificationBell className="hidden lg:inline-flex text-sidebar-foreground hover:bg-sidebar-accent" />
         </div>
         <button
           onClick={() => logout()}
@@ -149,8 +147,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2">
-            <img src="/manus-storage/10000-reasons-full-logo_617a783d.png" alt="10,000 Reasons Cafe" className="w-28 h-9 rounded-lg border border-[#d9b55a]/35 object-cover object-[50%_52%]" />
+            <img src="/logo.png" alt="10,000 Reasons Cafe" className="w-28 h-9 rounded-lg border border-[#d9b55a]/35 object-cover object-[50%_52%]" />
           </div>
+          <NotificationBell className="ml-auto" />
         </header>
 
         <main className="flex-1 overflow-y-auto">

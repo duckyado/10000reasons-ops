@@ -18,6 +18,9 @@ export const users = mysqlTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
+  // Staff login (username + password). Null for Google-only accounts.
+  username: varchar("username", { length: 64 }).unique(),
+  passwordHash: varchar("passwordHash", { length: 255 }),
   role: mysqlEnum("role", ["staff", "head_chef", "manager"]).default("staff").notNull(),
   isApproved: int("isApproved").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -552,4 +555,35 @@ export const rosterChangeRequests = mysqlTable("roster_change_requests", {
   reviewedById: int("reviewedById"),
   reviewedAt: timestamp("reviewedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+// ─── Staff Notifications (bell + phone + email) ──────────────────────────────
+export const userNotifications = mysqlTable("user_notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  type: varchar("type", { length: 64 }).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  content: text("content").notNull(),
+  link: varchar("link", { length: 255 }),
+  readAt: timestamp("readAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type UserNotification = typeof userNotifications.$inferSelect;
+
+// Browser/phone push subscriptions — one row per device a user turned on.
+export const pushSubscriptions = mysqlTable("push_subscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  endpoint: varchar("endpoint", { length: 768 }).notNull().unique(),
+  p256dh: varchar("p256dh", { length: 255 }).notNull(),
+  auth: varchar("auth", { length: 255 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+
+// Small key/value store for settings the app creates for itself (push keys).
+export const appSettings = mysqlTable("app_settings", {
+  settingKey: varchar("settingKey", { length: 100 }).primaryKey(),
+  settingValue: text("settingValue").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

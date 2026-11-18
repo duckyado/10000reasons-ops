@@ -43,7 +43,7 @@ vi.mock("./db", () => ({
   getStockRequests: vi.fn().mockResolvedValue([]),
   createStockRequest: vi.fn().mockResolvedValue(undefined),
   updateStockRequest: vi.fn().mockResolvedValue(undefined),
-  reviewStockRequests: vi.fn().mockResolvedValue({ reviewed: 1, skipped: 0 }),
+  reviewStockRequests: vi.fn().mockResolvedValue({ reviewed: 1, skipped: 0, declined: [] }),
   reRequestStock: vi.fn().mockResolvedValue(undefined),
   getRosterCoverageRules: vi.fn().mockResolvedValue([]),
   upsertRosterCoverageRule: vi.fn().mockResolvedValue(undefined),

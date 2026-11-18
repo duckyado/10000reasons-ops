@@ -5,10 +5,187 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useEffect } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { Users as UsersIcon, CheckCircle, XCircle, Clock } from "lucide-react";
+import { Users as UsersIcon, CheckCircle, Clock, UserPlus, KeyRound, Download, Pencil } from "lucide-react";
+
+type Role = "staff" | "head_chef" | "manager";
+type ListedUser = {
+  id: number;
+  name: string | null;
+  email: string | null;
+  username: string | null;
+  hasPassword: boolean;
+  loginMethod: string | null;
+  role: string;
+  isApproved: number;
+  createdAt: string | Date;
+};
+
+function SignInMethods({ u }: { u: ListedUser }) {
+  const hasStaffLogin = Boolean(u.username && u.hasPassword);
+  return (
+    <div className="flex flex-col gap-0.5 text-xs">
+      {hasStaffLogin && (
+        <span className="text-foreground">
+          <KeyRound className="inline w-3 h-3 mr-1 -mt-0.5" />
+          {u.username}
+        </span>
+      )}
+      {u.email && (
+        <span className="text-muted-foreground">{u.loginMethod === "google" ? `Google: ${u.email}` : u.email}</span>
+      )}
+      {!hasStaffLogin && !u.email && <span className="text-muted-foreground">No sign-in yet — use Edit</span>}
+    </div>
+  );
+}
+
+function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const utils = trpc.useUtils();
+  const [form, setForm] = useState({ name: "", username: "", password: "", email: "", role: "staff" as Role });
+  const create = trpc.dashboard.createStaffAccount.useMutation({
+    onSuccess: () => {
+      utils.dashboard.listUsers.invalidate();
+      toast.success("Staff account created. Share the username and password with them.");
+      setForm({ name: "", username: "", password: "", email: "", role: "staff" });
+      onOpenChange(false);
+    },
+    onError: e => toast.error(e.message),
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add staff login</DialogTitle>
+          <DialogDescription>For staff who will sign in with a username and password. The account is approved right away.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={e => {
+            e.preventDefault();
+            create.mutate({ ...form, email: form.email || undefined });
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="new-name">Full name</Label>
+            <Input id="new-name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-username">Username</Label>
+              <Input id="new-username" autoCapitalize="none" placeholder="e.g. juan.dc" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-password">Password</Label>
+              <Input id="new-password" placeholder="6+ characters" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="new-email">Email <span className="text-muted-foreground font-normal">(optional, for decline emails)</span></Label>
+            <Input id="new-email" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Role</Label>
+            <Select value={form.role} onValueChange={v => setForm({ ...form, role: v as Role })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="staff">Staff</SelectItem>
+                <SelectItem value="head_chef">Head Chef</SelectItem>
+                <SelectItem value="manager">Manager</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={create.isPending}>Create account</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditUserDialog({ target, onClose }: { target: ListedUser | null; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  useEffect(() => {
+    if (!target) return;
+    setName(target.name ?? "");
+    setEmail(target.email ?? "");
+    setUsername(target.username ?? "");
+    setPassword("");
+  }, [target]);
+  const saveProfile = trpc.dashboard.updateUserProfile.useMutation();
+  const saveLogin = trpc.dashboard.setStaffLogin.useMutation();
+  if (!target) return null;
+  const loginChanged = username.trim() !== (target.username ?? "") || password.length > 0;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await saveProfile.mutateAsync({ userId: target.id, name, email: email || undefined });
+      if (loginChanged && username.trim()) {
+        await saveLogin.mutateAsync({ userId: target.id, username, password: password || undefined });
+      }
+      await utils.dashboard.listUsers.invalidate();
+      toast.success(password ? "Saved. Share the new password with them." : "Saved");
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save");
+    }
+  };
+  return (
+    <Dialog open onOpenChange={v => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Edit {target.name ?? "account"}</DialogTitle>
+          <DialogDescription>Update their details, or set / reset their staff login.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={save}>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-name">Full name</Label>
+            <Input id="edit-name" value={name} onChange={e => setName(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-email">Email</Label>
+            <Input id="edit-email" type="email" value={email} onChange={e => setEmail(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Used for Google sign-in and decline emails.</p>
+          </div>
+          <div className="rounded-lg border border-border p-3 space-y-3">
+            <p className="text-sm font-medium">Staff login</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-username">Username</Label>
+                <Input id="edit-username" autoCapitalize="none" value={username} onChange={e => setUsername(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-password">{target.hasPassword ? "New password" : "Password"}</Label>
+                <Input id="edit-password" placeholder={target.hasPassword ? "Leave blank to keep" : "6+ characters"} value={password} onChange={e => setPassword(e.target.value)} />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={saveProfile.isPending || saveLogin.isPending}>Save</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const ROLE_COLORS: Record<string, string> = {
   manager: "bg-primary/10 text-primary border-primary/20",
@@ -25,7 +202,10 @@ export default function Users() {
     if (user && user.role !== "manager") navigate("/dashboard");
   }, [user, navigate]);
 
-  const { data: users = [], isLoading } = trpc.dashboard.listUsers.useQuery();
+  const { data: usersData = [], isLoading } = trpc.dashboard.listUsers.useQuery();
+  const users = usersData as unknown as ListedUser[];
+  const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<ListedUser | null>(null);
   const utils = trpc.useUtils();
 
   const updateRole = trpc.dashboard.updateUserRole.useMutation({
@@ -48,32 +228,45 @@ export default function Users() {
             <h1 className="text-2xl font-bold text-foreground">Manage Users</h1>
             <p className="text-sm text-muted-foreground mt-0.5">Approve access and assign roles to staff members</p>
           </div>
-          {pendingCount > 0 && (
-            <div className="flex items-center gap-2 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-sm text-yellow-700">
-              <Clock className="w-4 h-4 shrink-0" />
-              <span><strong>{pendingCount}</strong> user{pendingCount > 1 ? "s" : ""} awaiting approval</span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {pendingCount > 0 && (
+              <div className="flex items-center gap-2 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-sm text-yellow-700">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span><strong>{pendingCount}</strong> user{pendingCount > 1 ? "s" : ""} awaiting approval</span>
+              </div>
+            )}
+            <Button variant="outline" className="gap-2" asChild>
+              <a href="/api/backup" download>
+                <Download className="w-4 h-4" /> Download backup
+              </a>
+            </Button>
+            <Button className="gap-2" onClick={() => setAddOpen(true)}>
+              <UserPlus className="w-4 h-4" /> Add staff login
+            </Button>
+          </div>
         </div>
+        <AddStaffDialog open={addOpen} onOpenChange={setAddOpen} />
+        <EditUserDialog target={editing} onClose={() => setEditing(null)} />
 
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
                 <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
+                <TableHead>Sign-in</TableHead>
                 <TableHead>Access</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Change Role</TableHead>
                 <TableHead>Joined</TableHead>
+                <TableHead></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-12 text-muted-foreground">Loading users...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center py-12 text-muted-foreground">Loading users...</TableCell></TableRow>
               ) : users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                     <UsersIcon className="w-10 h-10 mx-auto mb-2 opacity-30" />
                     <p>No users yet. Staff will appear here after signing in.</p>
                   </TableCell>
@@ -92,7 +285,7 @@ export default function Users() {
                         {isMe && <Badge variant="outline" className="text-xs">You</Badge>}
                       </div>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{u.email ?? "—"}</TableCell>
+                    <TableCell><SignInMethods u={u} /></TableCell>
                     <TableCell>
                       {isMe ? (
                         <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1">
@@ -130,13 +323,13 @@ export default function Users() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge className={ROLE_COLORS[u.role]}>{ROLE_LABELS[u.role]}</Badge>
+                      <Badge className={ROLE_COLORS[u.role]}>{ROLE_LABELS[u.role] ?? u.role}</Badge>
                     </TableCell>
                     <TableCell>
                       {!isMe ? (
                         <Select
                           value={u.role}
-                          onValueChange={(v) => updateRole.mutate({ userId: u.id, role: v as "staff" | "head_chef" | "manager" })}
+                          onValueChange={(v) => updateRole.mutate({ userId: u.id, role: v as Role })}
                         >
                           <SelectTrigger className="w-36 h-8 text-sm">
                             <SelectValue />
@@ -152,6 +345,11 @@ export default function Users() {
                       )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{new Date(u.createdAt).toLocaleDateString()}</TableCell>
+                    <TableCell>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="Edit name, email or staff login" aria-label={`Edit ${u.name ?? "account"}`} onClick={() => setEditing(u)}>
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -160,7 +358,8 @@ export default function Users() {
         </div>
 
         <div className="bg-muted/40 border border-border rounded-lg p-4 text-sm text-muted-foreground">
-          <p><strong className="text-foreground">How it works:</strong> When a staff member signs in for the first time, they land on a waiting screen and cannot access any features. You approve them here, then assign their role. You can also revoke access at any time.</p>
+          <p><strong className="text-foreground">How it works:</strong> Staff can sign in two ways. <strong className="text-foreground">Google:</strong> the first time someone signs in with Google, they land on a waiting screen until you approve them here. <strong className="text-foreground">Staff login:</strong> use “Add staff login” to create a username and password — those accounts are approved right away. Use the ✏️ edit button to reset a forgotten password or give a Google user a staff login too. You can revoke access at any time.</p>
+          <p className="mt-2"><strong className="text-foreground">Backups:</strong> “Download backup” saves a complete copy of all app data. Keep one weekly somewhere safe (e.g. Google Drive).</p>
         </div>
       </div>
     </AppLayout>
