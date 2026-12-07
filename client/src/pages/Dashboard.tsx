@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useMemo } from "react";
-import { Package, ShoppingCart, Calendar, AlertTriangle, TrendingDown, Clock } from "lucide-react";
+import { Package, ShoppingCart, AlertTriangle, TrendingDown } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
@@ -12,12 +12,6 @@ import {
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pending", chef_approved: "Chef Approved", chef_rejected: "Chef Rejected",
   manager_approved: "Approved", manager_rejected: "Rejected",
-};
-const LEAVE_TYPE_LABELS: Record<string, string> = { regular: "Regular", emergency: "Emergency", sick: "Sick", others: "Others" };
-const LEAVE_STATUS_COLORS: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-700 border-yellow-200",
-  approved: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  rejected: "bg-red-100 text-red-700 border-red-200",
 };
 
 export default function Dashboard() {
@@ -70,8 +64,8 @@ export default function Dashboard() {
   if (isLoading) {
     return (
       <AppLayout>
-        <div className="p-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[...Array(3)].map((_, i) => (
             <div key={i} className="h-28 bg-muted/50 rounded-xl animate-pulse" />
           ))}
         </div>
@@ -90,7 +84,7 @@ export default function Dashboard() {
         </div>
 
         {/* Overview Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card>
             <CardContent className="pt-5 pb-5">
               <div className="flex items-start justify-between">
@@ -117,20 +111,6 @@ export default function Dashboard() {
                 </div>
                 <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
                   <ShoppingCart className="w-5 h-5 text-blue-500" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-5 pb-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-3xl font-bold text-foreground">{stats?.pendingLeaves ?? 0}</p>
-                  <p className="text-sm text-muted-foreground mt-0.5">Pending Leaves</p>
-                </div>
-                <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
-                  <Calendar className="w-5 h-5 text-purple-500" />
                 </div>
               </div>
             </CardContent>
@@ -216,7 +196,7 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
           {/* Recent Stock Requests */}
           <Card>
             <CardHeader className="pb-2">
@@ -240,32 +220,6 @@ export default function Dashboard() {
                       }>
                         {STATUS_LABELS[req.status]}
                       </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Recent Leaves */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold">Recent Leave Filings</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!stats?.recentLeaves?.length ? (
-                <p className="text-sm text-muted-foreground text-center py-4">No leave filings yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {stats.recentLeaves.map((leave) => (
-                    <div key={leave.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
-                      <div>
-                        <p className="text-sm font-medium text-foreground capitalize">{LEAVE_TYPE_LABELS[leave.leaveType]} Leave</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(leave.startDate).toLocaleDateString()} — {new Date(leave.endDate).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <Badge className={LEAVE_STATUS_COLORS[leave.status]}>{leave.status}</Badge>
                     </div>
                   ))}
                 </div>

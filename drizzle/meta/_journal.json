@@ -176,6 +176,13 @@
       "when": 1793673764681,
       "tag": "0024_volatile_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1795715194861,
+      "tag": "0025_peaceful_justice",
+      "breakpoints": true
     }
   ]
 }

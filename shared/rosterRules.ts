@@ -23,8 +23,8 @@ export const SUNDAY_DUTY_SHIFT = {
   code: "sunday_duty" as const,
   label: "Sunday Duty",
   timeIn: "12:00",
-  timeOut: "21:30",
-  description: "12:00 NN – 9:30 PM",
+  timeOut: "22:30",
+  description: "12:00 NN – 10:30 PM",
 };
 
 export type FixedRosterShiftSelection = {
@@ -43,6 +43,8 @@ export type RosterShiftInput = {
   designation: string;
   otherDesignation?: string | null;
   status?: "pending" | "approved" | "rejected";
+  kind?: "duty" | "day_off" | "leave";
+  specialHoursReviewRequired?: boolean;
   staffName?: string | null;
 };
 
@@ -106,7 +108,7 @@ export function rangesOverlap(firstStart: string, firstEnd: string, secondStart:
 
 export function findPersonalShiftConflicts(shifts: RosterShiftInput[]) {
   const conflicts: ShiftConflict[] = [];
-  const active = shifts.filter((shift) => shift.status !== "rejected");
+  const active = shifts.filter((shift) => shift.status !== "rejected" && (!shift.kind || shift.kind === "duty"));
   for (let index = 0; index < active.length; index += 1) {
     for (let comparison = index + 1; comparison < active.length; comparison += 1) {
       const first = active[index];
@@ -134,7 +136,7 @@ export function buildCoverageWarnings(
   const warnings: CoverageWarning[] = [];
   const groups = new Map<string, RosterShiftInput[]>();
 
-  shifts.filter((shift) => shift.status !== "rejected").forEach((shift) => {
+  shifts.filter((shift) => shift.status !== "rejected" && (!shift.kind || shift.kind === "duty")).forEach((shift) => {
     const key = `${dateKey(shift.scheduledFor)}|${shift.designation.toLowerCase()}`;
     groups.set(key, [...(groups.get(key) ?? []), shift]);
   });
@@ -178,19 +180,24 @@ export function rosterDayRange(startDate: string, endDate: string) {
   return days;
 }
 
-export function schedulePeriodIsFifteenDays(startDate: string, endDate: string) {
-  return rosterDayRange(startDate, endDate).length === 15;
+export function schedulePeriodIsCalendarMonth(startDate: string, endDate: string) {
+  if (!/^\d{4}-\d{2}-01$/.test(startDate)) return false;
+  const start = new Date(`${startDate}T12:00:00Z`);
+  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== startDate) return false;
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  return endDate === end.toISOString().slice(0, 10);
 }
 
 export function defaultRosterLabel(startDate: string, endDate: string) {
-  return `Roster ${startDate} to ${endDate}`;
+  return new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${startDate}T12:00:00Z`)) + " Roster";
 }
 
 export function validateRosterPeriod(startDate: string, endDate: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
     throw new Error("Roster dates must use YYYY-MM-DD format.");
   }
-  if (!schedulePeriodIsFifteenDays(startDate, endDate)) throw new Error("A roster period must cover exactly 15 days.");
+  if (!schedulePeriodIsCalendarMonth(startDate, endDate)) throw new Error("A roster period must cover one full calendar month, from its first to its last day.");
 }
 
 export function isDesignation(value: string): value is RosterDesignation {
@@ -222,7 +229,7 @@ export function fixedRosterShiftDetails(selection: FixedRosterShiftSelection) {
   }
   const template = ROSTER_FIXED_SHIFTS.find((item) => item.code === selection.fixedShift);
   if (!template) throw new Error("Choose a valid fixed shift.");
-  if (isSunday(selection.scheduledFor)) throw new Error("Choose Sunday Duty for Sunday schedules; Sunday hours are fixed at 12:00 NN – 9:30 PM.");
+  if (isSunday(selection.scheduledFor)) throw new Error("Choose Sunday Duty for Sunday schedules; Sunday hours are fixed at 12:00 NN – 10:30 PM.");
   return {
     scheduledFor: dateKey(selection.scheduledFor),
     designation: template.designation,
@@ -234,7 +241,7 @@ export function fixedRosterShiftDetails(selection: FixedRosterShiftSelection) {
 }
 
 export function resolveFixedRosterShiftSelections(selections: FixedRosterShiftSelection[]) {
-  if (selections.length < 1 || selections.length > 3) throw new Error("Choose one to three fixed shifts at a time.");
+  if (selections.length < 1 || selections.length > 7) throw new Error("Choose one to seven fixed shifts at a time.");
   const resolved = selections.map(fixedRosterShiftDetails);
   const duplicateDates = resolved.filter((current, index) => resolved.findIndex((candidate) => candidate.scheduledFor === current.scheduledFor) !== index);
   if (duplicateDates.length > 0) throw new Error("Choose only one shift per date in a single submission.");
@@ -300,7 +307,7 @@ export function visibleRosterShifts<T extends RosterShiftInput>(shifts: T[]) {
 
 export function buildPayrollSummary(shifts: RosterShiftInput[]) {
   const summary = new Map<string, { staff: string; approvedShifts: number; approvedHours: number }>();
-  shifts.filter((shift) => shift.status === "approved").forEach((shift) => {
+  shifts.filter((shift) => shift.status === "approved" && (!shift.kind || shift.kind === "duty")).forEach((shift) => {
     const staff = shift.staffName?.trim() || "Unknown staff";
     const existing = summary.get(staff) ?? { staff, approvedShifts: 0, approvedHours: 0 };
     existing.approvedShifts += 1;
@@ -324,11 +331,11 @@ export function defaultCoverageRules() {
 }
 
 export function canFinalizeRoster(periodStatus: string, shifts: RosterShiftInput[]) {
-  return periodStatus === "open" && shifts.length > 0 && shifts.every((shift) => shift.status !== "pending");
+  return periodStatus === "open" && shifts.length > 0 && shifts.every((shift) => shift.status !== "pending" && !shift.specialHoursReviewRequired);
 }
 
 export function rosterPolicySummary() {
-  return { lengthDays: 15, managerLockControlsEditing: true, managerFinalApproval: true, excelPayrollExport: true };
+  return { calendarMonth: true, weeklyEntry: true, managerLockControlsEditing: true, managerFinalApproval: true, excelPayrollExport: true };
 }
 
 export function approvedPayrollRows(shifts: RosterShiftInput[]) {
@@ -337,14 +344,14 @@ export function approvedPayrollRows(shifts: RosterShiftInput[]) {
     .map((shift) => ({
       Date: dateKey(shift.scheduledFor),
       Staff: shift.staffName?.trim() || "Unknown staff",
-      "Time In": shift.timeIn,
-      "Time Out": shift.timeOut,
-      Designation: designationLabel(shift.designation, shift.otherDesignation),
+      "Time In": shift.kind && shift.kind !== "duty" ? "" : shift.timeIn,
+      "Time Out": shift.kind && shift.kind !== "duty" ? "" : shift.timeOut,
+      Designation: shift.kind === "day_off" ? "Day Off" : shift.kind === "leave" ? "Leave" : designationLabel(shift.designation, shift.otherDesignation),
     }));
 }
 
 export function totalApprovedHours(shifts: RosterShiftInput[]) {
-  return Number(shifts.filter((shift) => shift.status === "approved").reduce((total, shift) => total + hoursFromShift(shift.timeIn, shift.timeOut), 0).toFixed(2));
+  return Number(shifts.filter((shift) => shift.status === "approved" && (!shift.kind || shift.kind === "duty")).reduce((total, shift) => total + hoursFromShift(shift.timeIn, shift.timeOut), 0).toFixed(2));
 }
 
 export function managerCanManageRoster(role: string) {
@@ -360,10 +367,10 @@ export function scheduleShiftRangeLabel(timeIn: string, timeOut: string) {
 }
 
 export function createRosterWindow(startDate: string) {
-  const start = new Date(`${startDate}T12:00:00Z`);
+  const start = new Date(`${startDate.slice(0, 7)}-01T12:00:00Z`);
   const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 14);
-  return { startDate, endDate: end.toISOString().slice(0, 10) };
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  return { startDate: start.toISOString().slice(0, 10), endDate: end.toISOString().slice(0, 10) };
 }
 
 export function rosterPeriodText(startDate: string, endDate: string) {
@@ -431,7 +438,7 @@ export function scheduleRecordsManagerEdits() {
 }
 
 export function schedulePolicy() {
-  return "Staff submit shifts for an open 15-day roster until the Manager locks staff editing; managers review, approve, finalize, and export payroll.";
+  return "Staff submit shifts for an open monthly roster until the Manager locks staff editing; managers review, approve, finalize, and export payroll.";
 }
 
 export function scheduleSystemReady() {
@@ -485,11 +492,11 @@ export function suitablePayrollStatus(status: string) {
 }
 
 export function rosterFixedLengthDays() {
-  return 15;
+  return null; // Calendar months vary from 28 to 31 days.
 }
 
 export function rosterMinimumLeadDays() {
-  return 7;
+  return 0; // Only the Manager lock controls normal staff input.
 }
 
 export function supportsBulkRosterDecisions() {
@@ -553,7 +560,7 @@ export function rosterBuiltForTenThousandReasons() {
 }
 
 export function scheduleFeatureVersion() {
-  return "15-day-manager-approved";
+  return "monthly-weekly-manager-approved";
 }
 
 export function taskRequirementsAddressed() {

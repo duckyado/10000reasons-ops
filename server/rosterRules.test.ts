@@ -5,7 +5,7 @@ import {
   findPersonalShiftConflicts,
   isFixedRosterShiftValues,
   resolveFixedRosterShiftSelections,
-  schedulePeriodIsFifteenDays,
+  schedulePeriodIsCalendarMonth,
   userCanSubmitRoster,
   validateRosterPeriod,
   validateShiftTimes,
@@ -13,18 +13,18 @@ import {
 } from "../shared/rosterRules";
 
 describe("staff roster scheduling rules", () => {
-  it("requires a 15-day roster period without adding a staff deadline", () => {
-    expect(schedulePeriodIsFifteenDays("2026-10-01", "2026-10-15")).toBe(true);
-    expect(schedulePeriodIsFifteenDays("2026-10-01", "2026-10-14")).toBe(false);
-    expect(() => validateRosterPeriod("2026-10-01", "2026-10-15")).not.toThrow();
-    expect(() => validateRosterPeriod("2026-10-01", "2026-10-14")).toThrow("exactly 15 days");
+  it("requires a calendar-month roster period without adding a staff deadline", () => {
+    expect(schedulePeriodIsCalendarMonth("2026-10-01", "2026-10-31")).toBe(true);
+    expect(schedulePeriodIsCalendarMonth("2026-10-01", "2026-10-30")).toBe(false);
+    expect(() => validateRosterPeriod("2026-10-01", "2026-10-31")).not.toThrow();
+    expect(() => validateRosterPeriod("2026-10-01", "2026-10-30")).toThrow("one full calendar month");
     expect(userCanSubmitRoster("open")).toBe(true);
     expect(userCanSubmitRoster("finalized")).toBe(false);
   });
 
   it("resolves fixed schedule choices and reserves Sunday hours for Sunday Duty", () => {
     expect(fixedRosterShiftDetails({ scheduledFor: "2026-10-05", fixedShift: "morning_barista" })).toMatchObject({ designation: "barista", timeIn: "07:15", timeOut: "16:30" });
-    expect(fixedRosterShiftDetails({ scheduledFor: "2026-10-04", fixedShift: "sunday_duty", designation: "cook" })).toMatchObject({ designation: "cook", timeIn: "12:00", timeOut: "21:30" });
+    expect(fixedRosterShiftDetails({ scheduledFor: "2026-10-04", fixedShift: "sunday_duty", designation: "cook" })).toMatchObject({ designation: "cook", timeIn: "12:00", timeOut: "22:30" });
     expect(() => fixedRosterShiftDetails({ scheduledFor: "2026-10-05", fixedShift: "sunday_duty", designation: "cook" })).toThrow("only be selected for a Sunday");
     expect(() => resolveFixedRosterShiftSelections([{ scheduledFor: "2026-10-05", fixedShift: "morning_barista" }, { scheduledFor: "2026-10-05", fixedShift: "day_cook" }])).toThrow("one shift per date");
     expect(isFixedRosterShiftValues({ scheduledFor: "2026-10-05", timeIn: "07:15", timeOut: "16:30", designation: "barista" })).toBe(true);

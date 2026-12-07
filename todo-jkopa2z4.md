@@ -1,0 +1,137 @@
+# Project TODO
+
+- [x] Review the existing interface, data model, navigation, and dashboard components before changing the implementation.
+- [x] Apply the supplied 10,000 Reasons Cafe logo through deployment-safe asset storage.
+- [x] Redesign the interface using a high-contrast deep-green, gold, and warm-cream cafe management visual system.
+- [x] Add an inventory count progress workflow that identifies completed, in-progress, and outstanding items across staff shift changes.
+- [x] Add an explicit shift endorsement workflow with a visible shared handoff note and verification state for staff.
+- [x] Allow inventory items to be assigned to Barista, Kitchen, or Both and filter them correctly in the relevant team views.
+- [x] Persist in-progress inventory item status, staff ownership, and the latest update time across shifts.
+- [x] Show the latest persistent update time beside each in-progress and completed inventory count item.
+- [x] Add automated coverage for count-session progress retrieval, including owner and latest update time.
+- [x] Verify every live inventory item form submits through the audited create or update procedure and includes its optional change reason.
+- [x] Verify attendance request helpers persist and return overtime, undertime, early-out, time-in/out, and adjustment-hour fields end to end.
+- [x] Add automated assertions for audited inventory creation and attendance adjustment persistence.
+- [x] Preserve immutable audit history for every material inventory edit, including editor, timestamp, prior value, new value, and reason where supplied.
+- [x] Clarify operational event logging versus field-level change history in the interface.
+- [x] Expand Leave Management into Attendance & Time Adjustments, supporting overtime, undertime, early-out, and leave records.
+- [x] Add or update Vitest coverage for the added operational rules.
+- [x] Verify TypeScript and automated tests; the preview reaches the expected authentication boundary before protected page content can render without a signed-in session.
+- [x] Replace the full cafe logo in the navigation with a cup-only mark while retaining the 10,000 Reasons Cafe identity.
+- [x] Make the inventory count-status board and its Not started / In progress / Done meanings easier for staff to locate and understand.
+- [x] Add a manager-controlled inventory edit lock that prevents changes pending manager review.
+- [x] Add staff edit requests, manager notifications, and manager approve/unlock or deny controls.
+- [x] Add automated coverage for edit-lock permissions and approval behavior.
+- [x] Replace the generic cup icon with the actual cup-only mark cropped from the supplied cafe logo asset.
+- [x] Add automated manager review coverage for approving-and-unlocking and denying an edit request.
+- [x] Verify with an automated assertion that an approved edit request clears the inventory edit lock.
+- [x] Use the supplied cup-only logo in the application navigation with the requested green background.
+- [x] Replace per-item edit locks, requests, and manager approval controls with one manager-only inventory-wide reconciliation lock.
+- [x] Make the inventory-wide lock begin after completed counting and remain active until the manager finishes Utak reconciliation and unlocks it.
+- [x] Remove obsolete per-item lock controls and edit-request navigation from the interface and backend contract.
+- [x] Add automated coverage for the manager-only inventory-wide reconciliation lock and its effect on all inventory edits.
+- [x] Permit the manager to activate the reconciliation lock only after the shared inventory count has been completed or explicitly finalized for Utak checking.
+- [x] Add clear UI state explaining when the manager may lock and unlock inventory around the completed count and Utak reconcile stages.
+- [x] Add automated lock-guard coverage for update, delete, import, reset, usage logging, and count-session mutations.
+- [x] Retain the supplied full 10,000 Reasons Cafe logo in an appropriately sized application header treatment.
+- [x] Review the current operational workflows and provide prioritized recommendations for the next improvements.
+- [x] Diagnose and correct the failing inventory usage-trend database query triggered during Attendance & Time page loading.
+- [x] Add regression coverage for the usage-trend query path and verify the Attendance & Time route loads without the API error.
+- [x] Fix Portioning so allocated inventory items load and appear automatically without an extra user action.
+- [x] Add regression coverage for automatic allocation loading and verify the Portioning page refresh flow.
+- [x] Add router coverage for the automatic batch allocation query used by Portioning.
+- [x] Add contract coverage that allocation create, update, and delete refresh the shared allocation view without row expansion.
+- [x] Add automated client-contract coverage that Portioning reads and invalidates the shared allocation list without requiring pack expansion.
+- [x] Add a daily Portioning & Waste summary that reports allocations, servings, and recorded waste by day.
+- [x] Add a Portioning allocation search that matches menu-item names as well as ingredient packs.
+- [x] Show clear low remaining-quantity warnings directly on pack cards using a practical percentage threshold.
+- [x] Add automated coverage for daily portioning summaries, allocation search, and low-remaining warning rules.
+- [x] Replace the remaining TiDB-sensitive usage-trend SQL aggregation with a safe application-side aggregation and verify page loading.
+- [x] Re-verify the Attendance & Time route after the application-side usage-trend aggregation change and confirm the former API error is absent.
+- [x] Verify the repaired Attendance & Time route in the user’s open Chrome session.
+- [x] Verify the repaired Attendance & Time route through Chrome using the active local development address rather than a published site.
+- [x] Add a manager discrepancy-settlement action that applies the corrected counted amount to inventory and records the reason and resolution note.
+- [x] Preserve immutable discrepancy history including original system amount, counted amount, variance, resolver, timestamp, action, and note.
+- [x] Add a discrepancy trend view with recurring-item, direction, and magnitude insights for management action.
+- [x] Add automated coverage for discrepancy settlement permissions, inventory updates, immutable history, and trend aggregation.
+- [x] Add direct persistence-level coverage that applying a discrepancy updates the online inventory and writes an immutable discrepancy event.
+- [x] Add direct persistence-level coverage that dismissing a discrepancy leaves online inventory unchanged while writing the immutable event.
+- [x] Make the shared inventory count board visible and easy to understand even before a count session is started.
+- [x] Allow managers to lock inventory for Utak checking at any time, while retaining clear unlock guidance.
+- [x] Add an accessible portioning history view for allocation and waste records.
+- [x] Fix Activity Log row layout so long entry text, performer details, and timestamps do not overlap.
+- [x] Add automated coverage for the manager Utak lock availability and the new operational presentation rules.
+- [x] Ensure an applied discrepancy settlement updates the online inventory exactly once before immutable event history is recorded.
+- [x] Add automated presentation-contract coverage for the Shared Count Overview, Portioning History, and long-content Activity Log layout.
+- [x] Add early-in and early-out adjustment types with actual start and end times.
+- [x] Capture precise overtime hours from entered time-in and time-out values, with a manual-hours fallback where needed.
+- [x] Update Attendance & Time displays and approval details to show recorded times and calculated duration.
+- [x] Add automated coverage for early-in/early-out validation and overtime-hour calculation.
+- [x] Ensure Both-category inventory items appear in both Kitchen and Barista shared count views.
+- [x] Flag inventory items with recurring reconciliation discrepancies using a transparent configurable threshold.
+- [x] Add manager review actions for flagged recurring items: retain, mark for review, or delete with audit history.
+- [x] Add automated coverage for shared-category visibility, recurring flags, and manager disposition permissions.
+- [x] Add explicit recurring-flag threshold coverage for below-threshold and flagged discrepancy trends.
+- [x] Add regression coverage that manager deletion of a flagged item remains permission-protected and audited.
+- [x] Build a visual recurring-flag report grouped by current inventory category with category-level totals and problem-area emphasis.
+- [x] Make the discrepancy trend report directly accessible from the owner-facing dashboard and reconciliation workspace.
+- [x] Add owner notifications and an in-app notification dashboard for newly flagged recurring discrepancy items.
+- [x] Add automated coverage for category aggregation, recurring-flag notification triggering, and owner dashboard visibility.
+- [x] Add direct router tests for recurring-flag owner alert creation, owner-alert permissions, and read status actions.
+- [x] Add a presentation-contract test for the Owner Alerts dashboard and recurring-category report entry points.
+- [x] Add date-range filters to recurring discrepancy trends and category summaries.
+- [x] Add CSV export for filtered recurring flags, category totals, and manager decisions.
+- [x] Replace the scheduled weekly owner alert with an on-demand weekly discrepancy summary report.
+- [x] Add automated coverage for date filtering, CSV export rows, and weekly summary content.
+- [x] Save a publish-ready checkpoint and provide the required manual Publish step.
+- [x] Make staff access to the Shared Count Overview explicit in the Inventory workflow and verify staff role visibility.
+- [x] Extract and test the on-demand weekly summary date range so it reliably applies the latest seven calendar days to report queries.
+- [x] Replace the generic Portioning History panel with a dedicated Portioning Activity Log for allocation and waste events.
+- [x] Add per-item wastage breakdowns that summarize quantity and preparation-trim or other recorded reasons.
+- [x] Add date filtering to the Portioning activity log and wastage breakdown for on-demand review.
+- [x] Add automated coverage for Portioning activity log aggregation and item-level wastage breakdowns.
+- [x] Extract and test Portioning activity-log aggregation for merged allocation and waste events, date filtering, and chronological order.
+- [x] Verify the same selected date range applies consistently to the Portioning activity log and per-item wastage breakdown.
+- [x] Add explicit out-of-range activity-log filtering coverage for allocation and waste events.
+- [x] Add one shared-range regression proving the activity log and item-level wastage breakdown use the same selected period.
+- [x] Add an optional purchase-cost field to ingredient packs for cost-per-unit waste calculations.
+- [x] Calculate and display per-item wastage cost from the recorded pack quantity, unit, and purchase cost.
+- [x] Show an explicit “cost unavailable” state for older packs without a recorded purchase cost.
+- [x] Add automated coverage for unit-normalized waste-cost calculations and missing-cost handling.
+- [x] Add a regression assertion that ingredient pack create and edit requests preserve optional purchase cost for waste valuation.
+- [x] Create a reusable skill for cafe inventory, reconciliation, portioning, audit, and operational reporting workflows.
+- [x] Validate and deliver the reusable cafe operations workflow skill.
+- [x] Send the validated reusable cafe operations workflow skill as a packaged attachment.
+- [x] Test the reusable cafe operations skill with a documented simulated inventory audit and discrepancy report.
+- [x] Fix Portioning waste recording so it reduces the remaining quantity of the source ingredient pack exactly once.
+- [x] Add regression coverage for compatible waste deductions, insufficient quantity validation, and audit history.
+- [x] Create a PDF feature guide for the cafe operations system skill.
+- [x] Create an onboarding presentation for staff and managers using the operational workflow.
+- [x] Add an explicit regression assertion that waste deductions retain source pack, reason, staff, date, and quantity in Portioning Activity Log data.
+- [x] Deliver the completed simulated inventory audit report and verified PDF feature guide as user-facing artifacts.
+- [x] Reorganize the Portioning page into clear Daily Work, Insights, and History sections.
+- [x] Reduce visual clutter by prioritizing active packs and everyday actions over secondary reports.
+- [x] Add contextual navigation and concise empty-state guidance for each Portioning section.
+- [x] Add presentation and interaction regression coverage for the reorganized Portioning workflow.
+- [x] Refresh the active pack list immediately after waste recording so the deducted remaining quantity is visible without a manual reload.
+- [x] Add client interaction coverage for switching Daily Work, Insights, and History in Portioning.
+- [x] Add client interaction coverage that successful waste recording invalidates the active pack list.
+- [x] Add a non-destructive Shared Count Overview status filter for all, not-yet-started, in-progress, and done items.
+- [x] Preserve the current count-session records and make the filtered-item totals clear to staff.
+- [x] Add regression coverage proving the Shared Count status filters only change visible results and do not mutate count data.
+- [x] Simplify Shared Count Overview filters and summary to only Not yet started and Done.
+- [x] Preserve existing count-session records while treating unfinished entries as Not yet started in the overview.
+- [x] Update regression coverage for the simplified two-status shared-count display.
+- [x] Add non-destructive Utak Reconcile filters for all, matched, discrepancy, needs review, not in site, and not in Utak statuses.
+- [x] Display the matching reconciliation-row total for the selected status filter.
+- [x] Add regression coverage proving Utak Reconcile status filters change only visible rows and preserve reconciliation data.
+- [x] Add an Inventory interaction test that changes the Utak status filter and verifies the displayed row count and rows update without mutating reconciliation data.
+- [x] Add an Inventory regression assertion that saving and Excel export retain every reconciliation row while a Utak status filter is active.
+- [x] Render the Utak Reconcile tab in a browser-like test, change the status filter, and assert the visible rows and matching total change without mutating source rows.
+- [x] In a browser-like Utak test, activate a status filter and verify Save Session submits all reconciliation rows.
+- [x] In a browser-like Utak test, activate a status filter and verify Download Excel receives all reconciliation rows.
+- [x] Make the Inventory Reset action close and clear the active shared count session along with the count values, without deleting historical count records.
+- [x] Remove the shift endorsement and handoff workflow from shared inventory counting.
+- [x] Track and display every staff contributor who updates an inventory item during the active shared count session.
+- [x] Replace touch-based count completion with a deliberate per-item Done check action, allowing staff to mark an item complete only when its count is ready.
+- [x] Add regression coverage for shared reset behavior, manual Done actions, and multi-staff contributor history.

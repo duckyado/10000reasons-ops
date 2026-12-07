@@ -5,13 +5,11 @@ import {
   IngredientPack,
   InsertIngredientPack,
   InsertInventoryItem,
-  InsertLeaveRequest,
   InsertPackAllocation,
   InsertPortioningWasteLog,
   InsertStockRequest,
   InsertUser,
   InventoryItem,
-  LeaveRequest,
   PackAllocation,
   StockRequest,
   ingredientPacks,
@@ -35,7 +33,6 @@ import {
   ownerNotifications,
   reconcileSessions,
   reconcileRows,
-  leaveRequests,
   packAllocations,
   portioningWasteLogs,
   rosterAuditEvents,
@@ -925,6 +922,10 @@ export async function getRosterDetail(rosterPeriodId: number) {
         timeOut: rosterShifts.timeOut,
         designation: rosterShifts.designation,
         otherDesignation: rosterShifts.otherDesignation,
+        kind: rosterShifts.kind,
+        fixedShift: rosterShifts.fixedShift,
+        specialHoursId: rosterShifts.specialHoursId,
+        specialHoursReviewRequired: rosterShifts.specialHoursReviewRequired,
         status: rosterShifts.status,
         submittedById: rosterShifts.submittedById,
         submittedByName: submitter.name,
@@ -1119,42 +1120,6 @@ export async function writeRosterAuditEvent(entry: {
   } as any);
 }
 
-// ─── Leave Requests ───────────────────────────────────────────────────────────
-export async function getLeaveRequests(filters?: { submittedById?: number; status?: string }) {
-  const db = await getDb();
-  if (!db) return [];
-  const conditions = [];
-  if (filters?.submittedById) {
-    conditions.push(eq(leaveRequests.submittedById, filters.submittedById));
-  }
-  if (filters?.status) {
-    conditions.push(
-      eq(leaveRequests.status, filters.status as "pending" | "approved" | "rejected")
-    );
-  }
-  const query =
-    conditions.length > 0
-      ? db
-          .select()
-          .from(leaveRequests)
-          .where(and(...conditions))
-          .orderBy(desc(leaveRequests.createdAt))
-      : db.select().from(leaveRequests).orderBy(desc(leaveRequests.createdAt));
-  return query;
-}
-
-export async function createLeaveRequest(data: InsertLeaveRequest) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  await db.insert(leaveRequests).values(data);
-}
-
-export async function updateLeaveRequest(id: number, data: Partial<LeaveRequest>) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  await db.update(leaveRequests).set(data).where(eq(leaveRequests.id, id));
-}
-
 // ─── Dashboard Stats ──────────────────────────────────────────────────────────
 export async function getDashboardStats() {
   const db = await getDb();
@@ -1164,9 +1129,7 @@ export async function getDashboardStats() {
     inventoryCount,
     pendingStockRequests,
     chefApprovedRequests,
-    pendingLeaves,
     lowStockItems,
-    recentLeaves,
     recentStockRequests,
   ] = await Promise.all([
     db.select({ count: sql<number>`count(*)` }).from(inventoryItems),
@@ -1178,16 +1141,7 @@ export async function getDashboardStats() {
       .select({ count: sql<number>`count(*)` })
       .from(stockRequests)
       .where(eq(stockRequests.status, "chef_approved")),
-    db
-      .select({ count: sql<number>`count(*)` })
-      .from(leaveRequests)
-      .where(eq(leaveRequests.status, "pending")),
     getLowStockItems(),
-    db
-      .select()
-      .from(leaveRequests)
-      .orderBy(desc(leaveRequests.createdAt))
-      .limit(5),
     db
       .select()
       .from(stockRequests)
@@ -1199,9 +1153,7 @@ export async function getDashboardStats() {
     inventoryCount: Number(inventoryCount[0]?.count ?? 0),
     pendingStockRequests: Number(pendingStockRequests[0]?.count ?? 0),
     chefApprovedRequests: Number(chefApprovedRequests[0]?.count ?? 0),
-    pendingLeaves: Number(pendingLeaves[0]?.count ?? 0),
     lowStockItems,
-    recentLeaves,
     recentStockRequests,
   };
 }

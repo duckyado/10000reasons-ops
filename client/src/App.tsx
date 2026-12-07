@@ -8,7 +8,6 @@ import Dashboard from "./pages/Dashboard";
 import Inventory from "./pages/Inventory";
 import Portioning from "./pages/Portioning";
 import StockRequests from "./pages/StockRequests";
-import Leaves from "./pages/Leaves";
 import Users from "./pages/Users";
 import Home from "./pages/Home";
 import CountHistory from "./pages/CountHistory";
@@ -30,7 +29,6 @@ function Router() {
       <Route path="/owner-alerts" component={OwnerNotifications} />
       <Route path="/portioning" component={Portioning} />
       <Route path="/stock-requests" component={StockRequests} />
-      <Route path="/leaves" component={Leaves} />
       <Route path="/roster" component={Roster} />
       <Route path="/lab-student-promo" component={LabStudentPromo} />
       <Route path="/users" component={Users} />

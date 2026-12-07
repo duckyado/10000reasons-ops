@@ -145,3 +145,34 @@
 - [x] Cover reset failure/success, permissions, mobile download behavior, and overview removal with regression tests
 - [x] Run type checks, 152 tests, production build, and responsive preview checks
 - [x] Save the verified repair checkpoint for publishing (bfebf1c3)
+
+## Batch 15 — Monthly Rosters, Weekly Entry, Emergency Changes & Attendance Removal
+- [x] Create and verify a fresh pre-change database backup; confirm exact attendance deletion scope
+- [x] Archive/hide existing roster periods and entries; open December 1–31, 2026 without deleting roster history
+- [x] Replace 15-day periods with calendar months and weekly fixed-shift/Day Off/Leave submission
+- [x] Set Sunday duty to 12:00–22:30, prevent wrong Sunday times, and allow Day Off/Leave on every day
+- [x] Add staff fixed-shift/Day Off emergency change requests even when locked/finalized, with audited Manager decisions
+- [x] Add Manager date-specific special hours; flag existing affected schedules without silently changing them
+- [x] Remove Attendance & Time UI/API/dashboard references and delete its records only after confirmed backup/scope
+- [x] Preserve approval, bulk decisions, manual locks, position colors, clean role-restricted DTR export, and archive access
+- [x] Validate calendar boundaries, weekly entry, locks, permissions, request concurrency, specials, archives, responsive UI; save checkpoint
+
+### Batch 15 verification — November 27, 2026
+- Migration 0025 generated and reviewed; additive schema applied. Explicitly approved `leave_requests` table and its sole record ID 1 permanently removed after verified backup.
+- Old periods 1 and 30001 archived/read-only; all 77 shifts and 205 earlier audit events retained. Three transition events added (208 total). December period 60001 is open/unlocked with zero entries. No live staff submissions, test shifts, change requests, or special-hour rules created.
+- TypeScript check, 218 tests across 37 files, production build, and diff checks passed.
+- Phone (390px), iPad (768px), and desktop (1440px) renders had no page errors or horizontal overflow. Weekly/Sunday choices and last partial week checked using real saved data with mocked read-only auth/API transport; authenticated production submission was not performed.
+
+## Batch 16 — Full-Month Entry & Manager On-Behalf Scheduling
+- [x] Add staff atomic submissions across the entire 28–31-day calendar month while preserving the weekly API
+- [x] Add Manager-only monthly/partial-day entry for an approved staff account, with Manager attribution and pending approval
+- [x] Retain locks for staff, archived/finalized restrictions, approved-entry and special-review protections, emergency requests, Sunday rules, and immutable audits
+- [x] Make full-month selection the default staff screen and expose Manager on-behalf entry; retain optional weekly entry and custom-duty corrections
+- [x] Validate full-month calendar lengths, sparse batches, target ownership/roles, late-write rollback, and all existing regressions
+- [x] Verify phone, iPad, and desktop rendering using read-only mocked transport without live test submissions
+- [x] Run TypeScript, full tests, production build, diff checks, and save the completed checkpoint
+
+### Batch 16 verification — November 27, 2026
+Staff default to all calendar-month dates grouped by week and submit up to 31 selections together. Manager entry uses an approved-account selector, permits partial or full-month submissions while staff input is locked in an open month, and records Manager attribution without silently replacing approvals. Local month drafts persist across tab switches; optional weekly entry and existing custom-duty corrections remain.
+
+TypeScript, all 252 tests across 38 files, production build, and diff checks passed. Read-only real-data mocked-transport checks at 390px, 768px, and 1440px confirmed all 31 December dates, Sunday 12:00–22:30/Day Off/Leave choices, retained drafts, two-date submission counts, and no page errors or horizontal overflow. No schema migration or live test submission was needed. Fresh read-only December verification still showed open period 60001 with zero shifts, zero requests, and zero special-hour rules.

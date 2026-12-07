@@ -450,8 +450,8 @@ export type LabStudentPromoClaimAuditEvent = typeof labStudentPromoClaimAuditEve
 
 // ─── Staff Rosters & Payroll Scheduling ───────────────────────────────────────
 // A roster period is manager-controlled. Staff add their own shifts while the
-// period is open and before its submission deadline; approvals and edits are
-// retained as events rather than overwriting the operational record.
+// period is open and unlocked. Archived rows retain history but are hidden by
+// default. The legacy deadline column no longer controls access.
 export const rosterPeriods = mysqlTable("roster_periods", {
   id: int("id").autoincrement().primaryKey(),
   label: varchar("label", { length: 128 }).notNull(),
@@ -476,6 +476,10 @@ export const rosterShifts = mysqlTable("roster_shifts", {
   timeOut: varchar("timeOut", { length: 5 }).notNull(),
   designation: varchar("designation", { length: 50 }).notNull(),
   otherDesignation: varchar("otherDesignation", { length: 100 }),
+  kind: mysqlEnum("kind", ["duty", "day_off", "leave"]).notNull().default("duty"),
+  fixedShift: varchar("fixedShift", { length: 40 }),
+  specialHoursId: int("specialHoursId"),
+  specialHoursReviewRequired: boolean("specialHoursReviewRequired").notNull().default(false),
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).notNull().default("pending"),
   submittedById: int("submittedById").notNull(),
   submittedAt: timestamp("submittedAt").defaultNow().notNull(),
@@ -518,24 +522,34 @@ export type InsertRosterShift = typeof rosterShifts.$inferInsert;
 export type RosterCoverageRule = typeof rosterCoverageRules.$inferSelect;
 export type RosterAuditEvent = typeof rosterAuditEvents.$inferSelect;
 
-// ─── Leave Requests ───────────────────────────────────────────────────────────
-export const leaveRequests = mysqlTable("leave_requests", {
+// Date-specific exceptions replace selectable fixed hours for their shift code.
+// Existing submissions are flagged, never silently rewritten.
+export const rosterSpecialHours = mysqlTable("roster_special_hours", {
   id: int("id").autoincrement().primaryKey(),
-  submittedById: int("submittedById").notNull(),
-  leaveType: mysqlEnum("leaveType", ["regular", "emergency", "sick", "overtime", "undertime", "early_in", "early_out", "others"]).notNull(),
-  startDate: date("startDate").notNull(),
-  endDate: date("endDate").notNull(),
-  timeIn: varchar("timeIn", { length: 5 }),
-  timeOut: varchar("timeOut", { length: 5 }),
-  adjustmentHours: decimal("adjustmentHours", { precision: 5, scale: 2 }),
-  reason: text("reason"),
-  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
-  reviewedById: int("reviewedById"),
-  reviewedAt: timestamp("reviewedAt"),
-  reviewerRemarks: text("reviewerRemarks"),
+  rosterPeriodId: int("rosterPeriodId").notNull(),
+  scheduledFor: date("scheduledFor").notNull(),
+  fixedShift: varchar("fixedShift", { length: 40 }).notNull(),
+  designation: varchar("designation", { length: 50 }),
+  timeIn: varchar("timeIn", { length: 5 }).notNull(),
+  timeOut: varchar("timeOut", { length: 5 }).notNull(),
+  note: varchar("note", { length: 500 }).notNull(),
+  createdById: int("createdById").notNull(),
+  updatedById: int("updatedById").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
-export type LeaveRequest = typeof leaveRequests.$inferSelect;
-export type InsertLeaveRequest = typeof leaveRequests.$inferInsert;
+export const rosterChangeRequests = mysqlTable("roster_change_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  rosterPeriodId: int("rosterPeriodId").notNull(),
+  rosterShiftId: int("rosterShiftId").notNull(),
+  requestedById: int("requestedById").notNull(),
+  reason: varchar("reason", { length: 500 }).notNull(),
+  originalShift: text("originalShift").notNull(),
+  proposedShift: text("proposedShift").notNull(),
+  status: mysqlEnum("status", ["pending", "approved", "rejected", "cancelled"]).notNull().default("pending"),
+  reviewerNote: varchar("reviewerNote", { length: 500 }),
+  reviewedById: int("reviewedById"),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});

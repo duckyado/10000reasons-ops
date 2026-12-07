@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 import type { User } from "../drizzle/schema";
-import { closeActiveCountSessionForReset, createIngredientPack, createInventoryItem, createLeaveRequest, createPackAllocation, createRecurringDiscrepancyNotification, createRosterShift, createRosterShiftsBatch, deletePackAllocation, getAllPackAllocations, getCurrentCountSession, getDailyPortioningSummary, getDiscrepancyHistory, getDiscrepancyTrendInsights, getHighValueWatchItems, getIngredientPackById, getInventoryComparisonReportDetail, getInventoryComparisonReports, getInventoryItemById, getInventoryReconciliationLock, getLatestInventoryCountSession, getLatestReconcileSession, getOwnerNotifications, getRecurringDiscrepancyCategorySummary, getRecurringDiscrepancyReviews, getRosterDetail, getRosterPeriodById, getRosterShiftById, markCountItemDone, markOwnerNotificationRead, recordPortioningWasteAndDeduct, reRequestStock, resetAllInventoryCounts, reviewRecurringDiscrepancy, reviewStockRequests, saveInventoryComparisonReport, saveQuickCount, setHighValueWatchItem, settleReconcileDiscrepancy, updateIngredientPack, updatePackAllocation, updateRosterPeriod, updateRosterShift, setInventoryReconciliationLock, writeAuditLog, writeRosterAuditEvent } from "./db";
+import { closeActiveCountSessionForReset, createIngredientPack, createInventoryItem, createPackAllocation, createRecurringDiscrepancyNotification, deletePackAllocation, getAllPackAllocations, getCurrentCountSession, getDailyPortioningSummary, getDiscrepancyHistory, getDiscrepancyTrendInsights, getHighValueWatchItems, getIngredientPackById, getInventoryComparisonReportDetail, getInventoryComparisonReports, getInventoryItemById, getInventoryReconciliationLock, getLatestInventoryCountSession, getLatestReconcileSession, getOwnerNotifications, getRecurringDiscrepancyCategorySummary, getRecurringDiscrepancyReviews, markCountItemDone, markOwnerNotificationRead, recordPortioningWasteAndDeduct, reRequestStock, resetAllInventoryCounts, reviewRecurringDiscrepancy, reviewStockRequests, saveInventoryComparisonReport, saveQuickCount, setHighValueWatchItem, settleReconcileDiscrepancy, updateIngredientPack, updatePackAllocation, setInventoryReconciliationLock, writeAuditLog, writeRosterAuditEvent } from "./db";
 import { notifyOwner } from "./_core/notification";
 import { getLatestInventoryResetSnapshot, getInventoryResetSnapshot } from "./db";
 
@@ -45,23 +45,9 @@ vi.mock("./db", () => ({
   updateStockRequest: vi.fn().mockResolvedValue(undefined),
   reviewStockRequests: vi.fn().mockResolvedValue({ reviewed: 1, skipped: 0 }),
   reRequestStock: vi.fn().mockResolvedValue(undefined),
-  getRosterPeriods: vi.fn().mockResolvedValue([]),
-  getRosterPeriodById: vi.fn().mockResolvedValue(null),
-  createRosterPeriod: vi.fn().mockResolvedValue(1),
-  updateRosterPeriod: vi.fn().mockResolvedValue(undefined),
   getRosterCoverageRules: vi.fn().mockResolvedValue([]),
   upsertRosterCoverageRule: vi.fn().mockResolvedValue(undefined),
-  getRosterDetail: vi.fn().mockResolvedValue({ shifts: [], auditEvents: [] }),
-  getRosterShiftById: vi.fn().mockResolvedValue(null),
-  createRosterShift: vi.fn().mockResolvedValue(1),
-  createRosterShiftsBatch: vi.fn().mockResolvedValue([21, 22]),
-  updateRosterShift: vi.fn().mockResolvedValue(undefined),
-  reviewRosterShifts: vi.fn().mockResolvedValue(1),
-  writeRosterAuditEvent: vi.fn().mockResolvedValue(undefined),
   getApprovedRosterUsers: vi.fn().mockResolvedValue([]),
-  getLeaveRequests: vi.fn().mockResolvedValue([]),
-  createLeaveRequest: vi.fn().mockResolvedValue(undefined),
-  updateLeaveRequest: vi.fn().mockResolvedValue(undefined),
   getIngredientPacks: vi.fn().mockResolvedValue([]),
   getIngredientPackById: vi.fn().mockResolvedValue(null),
   createIngredientPack: vi.fn().mockResolvedValue(undefined),
@@ -88,7 +74,7 @@ vi.mock("./db", () => ({
   createRecurringDiscrepancyNotification: vi.fn().mockResolvedValue(null),
   getOwnerNotifications: vi.fn().mockResolvedValue([]),
   markOwnerNotificationRead: vi.fn().mockResolvedValue(undefined),
-  getDashboardStats: vi.fn().mockResolvedValue({ inventoryCount: 5, pendingStockRequests: 2, chefApprovedRequests: 1, pendingLeaves: 1, lowStockItems: [], recentLeaves: [], recentStockRequests: [] }),
+  getDashboardStats: vi.fn().mockResolvedValue({ inventoryCount: 5, pendingStockRequests: 2, chefApprovedRequests: 1, lowStockItems: [], recentStockRequests: [] }),
   getAllUsers: vi.fn().mockResolvedValue([]),
   updateUserRole: vi.fn().mockResolvedValue(undefined),
   upsertUser: vi.fn().mockResolvedValue(undefined),
@@ -335,191 +321,7 @@ describe("stock requests router", () => {
   });
 });
 
-describe("roster router", () => {
-  it("allows only the manager to open a roster period", async () => {
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.createPeriod({ label: "October payroll", startDate: "2026-11-01", endDate: "2026-11-15" })).rejects.toThrow("Only Manager");
-    const manager = appRouter.createCaller(makeCtx("manager"));
-    const result = await manager.roster.createPeriod({ label: "October payroll", startDate: "2026-11-01", endDate: "2026-11-15" });
-    expect(result.success).toBe(true);
-  });
-
-  it("allows staff to submit Sunday Duty to an open, unlocked roster even if its legacy deadline is in the past", async () => {
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({
-      id: 1,
-      startDate: new Date("2026-10-01T00:00:00.000Z"),
-      endDate: new Date("2026-10-15T00:00:00.000Z"),
-      submissionDeadline: new Date("2026-09-24T00:00:00.000Z"),
-      status: "open",
-      staffEditsLocked: false,
-    } as any);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({ shifts: [], auditEvents: [] } as any);
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.submitShift({ rosterPeriodId: 1, scheduledFor: "2026-10-04", timeIn: "12:00", timeOut: "21:30", designation: "barista" })).resolves.toMatchObject({ success: true });
-    expect(createRosterShift).toHaveBeenCalledWith(expect.objectContaining({ rosterPeriodId: 1, staffUserId: 1, scheduledFor: "2026-10-04" }));
-  });
-
-  it("submits up to three fixed choices atomically and requires Sunday Duty in the first submission", async () => {
-    const openPeriod = { id: 1, startDate: new Date("2026-10-01T00:00:00.000Z"), endDate: new Date("2026-10-15T00:00:00.000Z"), status: "open", staffEditsLocked: false } as any;
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce(openPeriod);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({ shifts: [], auditEvents: [] } as any);
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.submitFixedShifts({ rosterPeriodId: 1, selections: [
-      { scheduledFor: "2026-10-04", fixedShift: "sunday_duty", designation: "barista" },
-      { scheduledFor: "2026-10-05", fixedShift: "morning_barista" },
-      { scheduledFor: "2026-10-06", fixedShift: "day_cook" },
-    ] })).resolves.toMatchObject({ success: true, ids: [21, 22] });
-    expect(createRosterShiftsBatch).toHaveBeenCalledWith(expect.arrayContaining([
-      expect.objectContaining({ scheduledFor: "2026-10-04", timeIn: "12:00", timeOut: "21:30", designation: "barista" }),
-      expect.objectContaining({ scheduledFor: "2026-10-05", timeIn: "07:15", timeOut: "16:30", designation: "barista" }),
-    ]));
-
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce(openPeriod);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({ shifts: [], auditEvents: [] } as any);
-    await expect(staff.roster.submitFixedShifts({ rosterPeriodId: 1, selections: [{ scheduledFor: "2026-10-05", fixedShift: "morning_barista" }] })).rejects.toThrow("Include one Sunday Duty");
-  });
-
-  it("blocks staff from bypassing fixed schedule templates on edits", async () => {
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    vi.mocked(getRosterShiftById).mockResolvedValueOnce({ id: 4, rosterPeriodId: 1, staffUserId: 1, status: "pending" } as any);
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({ id: 1, startDate: new Date("2026-10-01T00:00:00.000Z"), endDate: new Date("2026-10-15T00:00:00.000Z"), status: "open", staffEditsLocked: false } as any);
-    await expect(staff.roster.updateShift({ id: 4, scheduledFor: "2026-10-05", timeIn: "09:00", timeOut: "17:00", designation: "barista" })).rejects.toThrow("fixed shift picker");
-  });
-
-  it("keeps one Sunday Duty choice when staff move an existing Sunday shift", async () => {
-    const sundayShift = { id: 4, rosterPeriodId: 1, staffUserId: 1, scheduledFor: new Date("2026-10-04T00:00:00.000Z"), timeIn: "12:00", timeOut: "21:30", designation: "barista", status: "pending" } as any;
-    vi.mocked(getRosterShiftById).mockResolvedValueOnce(sundayShift);
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({ id: 1, startDate: new Date("2026-10-01T00:00:00.000Z"), endDate: new Date("2026-10-15T00:00:00.000Z"), status: "open", staffEditsLocked: false } as any);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({ shifts: [sundayShift], auditEvents: [] } as any);
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.updateShift({ id: 4, scheduledFor: "2026-10-05", timeIn: "07:15", timeOut: "16:30", designation: "barista" })).rejects.toThrow("Keep a Sunday Duty");
-  });
-
-  it("blocks staff from reviewing schedules and requires a rejection reason", async () => {
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.reviewShifts({ rosterPeriodId: 1, shiftIds: [1], approved: true })).rejects.toThrow("Only Manager");
-    const manager = appRouter.createCaller(makeCtx("manager"));
-    await expect(manager.roster.reviewShifts({ rosterPeriodId: 1, shiftIds: [1], approved: false })).rejects.toThrow("common reason");
-  });
-
-  it("blocks staff schedule additions and edits when a manager lock is active", async () => {
-    const lockedPeriod = {
-      id: 1,
-      label: "October payroll",
-      startDate: new Date("2026-10-01T00:00:00.000Z"),
-      endDate: new Date("2026-10-15T00:00:00.000Z"),
-      submissionDeadline: new Date("2026-09-30T00:00:00.000Z"),
-      status: "open",
-      staffEditsLocked: true,
-    } as any;
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce(lockedPeriod);
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.submitShift({ rosterPeriodId: 1, scheduledFor: "2026-10-03", timeIn: "08:00", timeOut: "17:00", designation: "barista" })).rejects.toThrow("currently locked");
-
-    vi.mocked(getRosterShiftById).mockResolvedValueOnce({ id: 4, rosterPeriodId: 1, staffUserId: 1, status: "pending" } as any);
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce(lockedPeriod);
-    await expect(staff.roster.updateShift({ id: 4, scheduledFor: "2026-10-03", timeIn: "09:00", timeOut: "17:00", designation: "barista" })).rejects.toThrow("currently locked");
-  });
-
-  it("allows only a manager to change the staff edit lock and writes an immutable event", async () => {
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.setStaffEditLock({ rosterPeriodId: 1, locked: true })).rejects.toThrow("Only Manager");
-
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({ id: 1, status: "open", staffEditsLocked: false } as any);
-    const manager = appRouter.createCaller(makeCtx("manager"));
-    await expect(manager.roster.setStaffEditLock({ rosterPeriodId: 1, locked: true })).resolves.toMatchObject({ locked: true, unchanged: false });
-    expect(updateRosterPeriod).toHaveBeenCalledWith(1, { staffEditsLocked: true });
-    expect(writeRosterAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ rosterPeriodId: 1, action: "staff_editing_locked", performedById: 1 }));
-  });
-
-  it("requires an audited manager override to correct an approved shift", async () => {
-    const approvedShift = { id: 4, rosterPeriodId: 1, staffUserId: 2, scheduledFor: new Date("2026-10-03T00:00:00.000Z"), timeIn: "08:00", timeOut: "17:00", designation: "barista", otherDesignation: null, status: "approved" } as any;
-    vi.mocked(getRosterShiftById).mockResolvedValueOnce(approvedShift);
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({ id: 1, startDate: new Date("2026-10-01T00:00:00.000Z"), endDate: new Date("2026-10-15T00:00:00.000Z"), status: "open", staffEditsLocked: true } as any);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({ shifts: [approvedShift], auditEvents: [] } as any);
-
-    const manager = appRouter.createCaller(makeCtx("manager"));
-    await expect(manager.roster.overrideApprovedShift({ id: 4, scheduledFor: "2026-10-03", timeIn: "09:00", timeOut: "17:00", designation: "barista", reason: "Corrected opening shift time" })).resolves.toEqual({ success: true });
-    expect(updateRosterShift).toHaveBeenCalledWith(4, expect.objectContaining({ status: "pending", timeIn: "09:00", reviewedById: null }));
-    expect(writeRosterAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "manager_approval_overridden", rosterShiftId: 4, performedById: 1 }));
-  });
-
-  it("allows only a Manager to reopen a finalized roster and restores staff input", async () => {
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.reopenFinalizedPeriod({ rosterPeriodId: 1 })).rejects.toThrow("Only Manager");
-
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({ id: 1, status: "finalized", staffEditsLocked: true, finalizedAt: new Date("2026-10-15T12:00:00.000Z") } as any);
-    const manager = appRouter.createCaller(makeCtx("manager"));
-    await expect(manager.roster.reopenFinalizedPeriod({ rosterPeriodId: 1 })).resolves.toEqual({ success: true });
-    expect(updateRosterPeriod).toHaveBeenCalledWith(1, { status: "open", staffEditsLocked: false, finalizedById: null, finalizedAt: null });
-    expect(writeRosterAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ rosterPeriodId: 1, action: "period_reopened", performedById: 1 }));
-
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({ id: 1, status: "open", staffEditsLocked: false } as any);
-    await expect(manager.roster.reopenFinalizedPeriod({ rosterPeriodId: 1 })).rejects.toThrow("Only a finalized roster");
-  });
-
-  it("allows only Manager and Head Chef to export a DTR-ready approved schedule without status or hours", async () => {
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({
-      id: 1,
-      label: "October payroll",
-      startDate: new Date("2026-10-01T00:00:00.000Z"),
-      endDate: new Date("2026-10-15T00:00:00.000Z"),
-      submissionDeadline: new Date("2026-09-24T00:00:00.000Z"),
-      status: "finalized",
-    } as any);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({
-      shifts: [{
-        id: 4,
-        rosterPeriodId: 1,
-        staffUserId: 2,
-        staffName: "Coffee Staff",
-        scheduledFor: new Date("2026-10-01T00:00:00.000Z"),
-        timeIn: "08:00",
-        timeOut: "17:00",
-        designation: "barista",
-        otherDesignation: null,
-        status: "approved",
-      }],
-      auditEvents: [],
-    } as any);
-
-    const staff = appRouter.createCaller(makeCtx("staff"));
-    await expect(staff.roster.exportDtrSchedule({ rosterPeriodId: 1 })).rejects.toThrow("Only Manager or Head Chef");
-
-    const headChef = appRouter.createCaller(makeCtx("head_chef"));
-    const chefResult = await headChef.roster.exportDtrSchedule({ rosterPeriodId: 1 });
-    expect(chefResult.dtrRows).toEqual([{ Date: "2026-10-01", Staff: "Coffee Staff", "Time In": "08:00", "Time Out": "17:00", Designation: "Barista" }]);
-    expect(chefResult.dtrRows[0]).not.toHaveProperty("Status");
-    expect(chefResult.dtrRows[0]).not.toHaveProperty("Hours");
-
-    vi.mocked(getRosterPeriodById).mockResolvedValueOnce({
-      id: 1,
-      label: "October payroll",
-      startDate: new Date("2026-10-01T00:00:00.000Z"),
-      endDate: new Date("2026-10-15T00:00:00.000Z"),
-      submissionDeadline: new Date("2026-09-24T00:00:00.000Z"),
-      status: "finalized",
-    } as any);
-    vi.mocked(getRosterDetail).mockResolvedValueOnce({
-      shifts: [{
-        id: 4,
-        rosterPeriodId: 1,
-        staffUserId: 2,
-        staffName: "Coffee Staff",
-        scheduledFor: new Date("2026-10-01T00:00:00.000Z"),
-        timeIn: "08:00",
-        timeOut: "17:00",
-        designation: "barista",
-        otherDesignation: null,
-        status: "approved",
-      }],
-      auditEvents: [],
-    } as any);
-    const manager = appRouter.createCaller(makeCtx("manager"));
-    await expect(manager.roster.exportDtrSchedule({ rosterPeriodId: 1 })).resolves.toMatchObject({ rosterLabel: "October payroll" });
-    expect(writeRosterAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "dtr_schedule_exported", rosterPeriodId: 1 }));
-  });
-});
+// Roster regressions now live in rosterControls.test.ts and rosterMonthly.test.ts.
 
 describe("reconcile router", () => {
   it("exposes recurring flag history to authenticated users", async () => {
@@ -579,44 +381,19 @@ describe("reconcile router", () => {
   });
 });
 
-describe("leaves router", () => {
-  it("any authenticated user can file a leave", async () => {
-    const caller = appRouter.createCaller(makeCtx("staff"));
-    const result = await caller.leaves.file({ leaveType: "sick", startDate: "2025-08-01", endDate: "2025-08-02" });
-    expect(result.success).toBe(true);
+describe("attendance removal", () => {
+  it("does not register an attendance router or any leave procedures", () => {
+    expect(appRouter._def.record).not.toHaveProperty("leaves");
+    expect(Object.keys(appRouter._def.procedures).some((path) => path.startsWith("leaves."))).toBe(false);
   });
 
-  it("calculates and stores precise overtime hours from the entered time range", async () => {
-    const caller = appRouter.createCaller(makeCtx("staff"));
-    const result = await caller.leaves.file({ leaveType: "overtime", startDate: "2025-08-01", endDate: "2025-08-01", adjustmentHours: "2", timeIn: "09:00", timeOut: "11:00" });
-    expect(result.success).toBe(true);
-    expect(createLeaveRequest).toHaveBeenCalledWith(expect.objectContaining({
-      leaveType: "overtime",
-      adjustmentHours: "2.00",
-      timeIn: "09:00",
-      timeOut: "11:00",
-      startDate: "2025-08-01",
-      endDate: "2025-08-01",
-    }));
-  });
-
-  it("requires times or manual hours for an attendance adjustment", async () => {
-    const caller = appRouter.createCaller(makeCtx("staff"));
-    await expect(caller.leaves.file({ leaveType: "early_out", startDate: "2025-08-01", endDate: "2025-08-01" })).rejects.toThrow("Enter both times for automatic calculation");
-  });
-
-  it("accepts Early In time pairs and persists their calculated duration", async () => {
-    const caller = appRouter.createCaller(makeCtx("staff"));
-    await expect(caller.leaves.file({ leaveType: "early_in", startDate: "2025-08-01", endDate: "2025-08-01", timeIn: "06:30", timeOut: "08:00" })).resolves.toEqual({ success: true });
-    expect(createLeaveRequest).toHaveBeenLastCalledWith(expect.objectContaining({ leaveType: "early_in", timeIn: "06:30", timeOut: "08:00", adjustmentHours: "1.50" }));
-  });
-
-  it("only manager can approve/reject leaves", async () => {
-    const staffCaller = appRouter.createCaller(makeCtx("staff"));
-    await expect(staffCaller.leaves.review({ id: 1, approved: true })).rejects.toThrow();
-    const managerCaller = appRouter.createCaller(makeCtx("manager"));
-    const result = await managerCaller.leaves.review({ id: 1, approved: true });
-    expect(result.success).toBe(true);
+  it("returns NOT_FOUND for retired attendance endpoints for every role", async () => {
+    for (const role of ["staff", "head_chef", "manager"] as const) {
+      const caller = appRouter.createCaller(makeCtx(role));
+      for (const endpoint of ["list", "file", "review"]) {
+        await expect((caller as any).leaves[endpoint]({})).rejects.toMatchObject({ code: "NOT_FOUND" });
+      }
+    }
   });
 });
 

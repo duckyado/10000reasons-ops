@@ -3,7 +3,7 @@ import { startLogin } from "@/const";
 import { Button } from "@/components/ui/button";
 import { useEffect } from "react";
 import { useLocation, Link } from "wouter";
-import { Loader2, LayoutDashboard, Package, Scissors, ShoppingCart, CalendarClock, CalendarDays, Users, LogOut, Menu, ClipboardList, Activity, History, BellRing, TicketPercent } from "lucide-react";
+import { Loader2, LayoutDashboard, Package, Scissors, ShoppingCart, CalendarDays, Users, LogOut, Menu, ClipboardList, Activity, History, BellRing, TicketPercent } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import PendingApproval from "@/pages/PendingApproval";
@@ -20,7 +20,6 @@ const navItems = [
   { href: "/stock-requests", label: "Stock Requests", icon: ShoppingCart, roles: ["staff", "head_chef", "manager"] },
   { href: "/lab-student-promo", label: "Lab Promo", icon: TicketPercent, roles: ["staff", "head_chef", "manager"] },
   { href: "/roster", label: "Staff Schedules", icon: CalendarDays, roles: ["staff", "head_chef", "manager"] },
-  { href: "/leaves", label: "Attendance & Time", icon: CalendarClock, roles: ["staff", "head_chef", "manager"] },
   { href: "/users", label: "Manage Users", icon: Users, roles: ["manager"] },
   { href: "/reconcile-history", label: "Reconcile History", icon: History, roles: ["manager"] },
   { href: "/owner-alerts", label: "Owner Alerts", icon: BellRing, roles: ["manager"] },
