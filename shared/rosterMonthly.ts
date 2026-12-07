@@ -288,3 +288,116 @@ export function shiftSnapshot(shift: {
     status: shift.status ?? "pending",
   };
 }
+
+// ─── Stale-write protection ──────────────────────────────────────────────────
+type RevisionShift = {
+  id: number;
+  status: string;
+  kind?: string | null;
+  fixedShift?: string | null;
+  timeIn: string;
+  timeOut: string;
+  designation: string;
+  otherDesignation?: string | null;
+  specialHoursReviewRequired?: boolean | number | null;
+  updatedAt?: string | Date | null;
+};
+
+function fnv1a(text: string) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+function timeValue(value: string | Date | null | undefined) {
+  if (!value) return 0;
+  const time = (value instanceof Date ? value : new Date(value)).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+/**
+ * A short fingerprint of a person's saved, non-rejected entries for one date.
+ * The editor sends the fingerprint it saw; the server refuses the whole batch
+ * if the date changed since (another person or device saved first).
+ * "none" means there was no pending/approved entry for that date.
+ */
+export function dateRevision(shiftsForPersonAndDate: RevisionShift[]): string {
+  const active = shiftsForPersonAndDate
+    .filter(shift => shift.status !== "rejected")
+    .sort((a, b) => a.id - b.id);
+  if (active.length === 0) return "none";
+  return fnv1a(
+    JSON.stringify(
+      active.map(shift => [
+        shift.id,
+        shift.status,
+        shift.kind ?? "duty",
+        shift.fixedShift ?? null,
+        shift.timeIn,
+        shift.timeOut,
+        shift.designation,
+        shift.otherDesignation ?? null,
+        Boolean(shift.specialHoursReviewRequired),
+        timeValue(shift.updatedAt),
+      ])
+    )
+  );
+}
+
+// ─── Per-date completeness (personal schedule, not staffing coverage) ────────
+export type DayState =
+  | "unfilled"
+  | "draft"
+  | "invalid_draft"
+  | "pending"
+  | "approved"
+  | "special_review"
+  | "rejected";
+
+export const DAY_STATE_LABEL: Record<DayState, string> = {
+  unfilled: "Unfilled",
+  draft: "Draft — not submitted",
+  invalid_draft: "Fix this choice",
+  pending: "Awaiting approval",
+  approved: "Approved",
+  special_review: "Needs special-hours review",
+  rejected: "Rejected — resubmit",
+};
+
+/** True when this local choice would pass the same checks the server runs. */
+export function draftIsValid(selection: ScheduleSelection | undefined, specialHours: SpecialHoursRecord[] = []) {
+  if (!selection?.fixedShift) return false;
+  try {
+    resolveScheduleSelection(selection, specialHours);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * State of one date for one person. Uses saved records plus explicit local
+ * drafts only — never whether a dropdown happens to show a value.
+ */
+export function dayState(
+  savedForDate: Array<{ status: string; specialHoursReviewRequired?: boolean | number | null }>,
+  draft: ScheduleSelection | undefined,
+  specialHours: SpecialHoursRecord[] = []
+): DayState {
+  const active = savedForDate.filter(shift => shift.status !== "rejected");
+  // Approved and flagged entries are protected; a draft never hides them.
+  if (active.some(shift => shift.specialHoursReviewRequired)) return "special_review";
+  if (active.some(shift => shift.status === "approved")) return "approved";
+  if (draft && draft.fixedShift) return draftIsValid(draft, specialHours) ? "draft" : "invalid_draft";
+  if (active.some(shift => shift.status === "pending")) return "pending";
+  if (savedForDate.some(shift => shift.status === "rejected")) return "rejected";
+  return "unfilled";
+}
+
+/** Dates where a draft may be placed without touching a protected entry. */
+export function dateIsProtected(state: DayState) {
+  return state === "approved" || state === "special_review";
+}

@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
       "finalizePeriod",
       "reopenFinalizedPeriod",
       "exportDtrSchedule",
+      "exportDtrRange",
     ].map(name => [name, vi.fn()])
   ),
   invalidate: vi.fn(),
@@ -221,7 +222,7 @@ describe("full-month roster interactions", () => {
     for (let day = 1; day <= 31; day++)
       choose(`2026-12-${String(day).padStart(2, "0")}`, "day_off");
     fireEvent.click(
-      screen.getByRole("button", { name: "Submit month (31 selections)" })
+      screen.getByRole("button", { name: "Submit (31 dates)" })
     );
     expect(mocks.mutations.submitMonth).toHaveBeenCalledTimes(1);
     const input = mocks.mutations.submitMonth.mock.calls[0][0];
@@ -250,7 +251,7 @@ describe("full-month roster interactions", () => {
     choose("2026-12-01", "morning_barista");
     choose("2026-12-31", "night_cook");
     fireEvent.click(
-      screen.getByRole("button", { name: "Submit month (2 selections)" })
+      screen.getByRole("button", { name: "Submit (2 dates)" })
     );
     expect(mocks.mutations.submitMonth).toHaveBeenCalledWith({
       rosterPeriodId: 60001,
@@ -258,12 +259,14 @@ describe("full-month roster interactions", () => {
         {
           scheduledFor: "2026-12-01",
           fixedShift: "morning_barista",
-          designation: "barista",
+          expectedRevision: "none",
+          fillOnly: false,
         },
         {
           scheduledFor: "2026-12-31",
           fixedShift: "night_cook",
-          designation: "barista",
+          expectedRevision: "none",
+          fillOnly: false,
         },
       ],
     });
@@ -304,7 +307,7 @@ describe("full-month roster interactions", () => {
       })
     ).toBeTruthy();
     fireEvent.click(
-      screen.getByRole("button", { name: "Submit month (1 selections)" })
+      screen.getByRole("button", { name: "Submit (1 date)" })
     );
     expect(
       mocks.mutations.submitMonth.mock.calls[0][0].selections
@@ -328,7 +331,7 @@ describe("full-month roster interactions", () => {
       screen.getByRole("button", { name: "Add schedules for staff" })
     );
     expect(
-      screen.queryByRole("button", { name: /Submit staff month/ })
+      screen.queryByRole("button", { name: /Submit for staff/ })
     ).toBeNull();
     fireEvent.change(screen.getByLabelText("Approved staff member"), {
       target: { value: "8" },
@@ -340,7 +343,7 @@ describe("full-month roster interactions", () => {
     choose("2026-12-20", "day_off");
     choose("2026-12-31", "leave");
     fireEvent.click(
-      screen.getByRole("button", { name: "Submit staff month (3 selections)" })
+      screen.getByRole("button", { name: "Submit for staff (3 dates)" })
     );
     expect(mocks.mutations.managerSubmitMonth).toHaveBeenCalledTimes(1);
     expect(mocks.mutations.managerSubmitMonth).toHaveBeenCalledWith({
@@ -388,7 +391,7 @@ describe("full-month roster interactions", () => {
     choose("2026-12-04", "day_off");
     choose("2026-12-31", "leave");
     fireEvent.click(
-      screen.getByRole("button", { name: "Submit month (2 selections)" })
+      screen.getByRole("button", { name: "Submit (2 dates)" })
     );
     expect(
       mocks.mutations.submitMonth.mock.calls[0][0].selections
@@ -410,7 +413,7 @@ describe("full-month roster interactions", () => {
       shifts: [original],
     });
     const view = month(value, onRequestChange);
-    expect(screen.queryByRole("button", { name: /Submit month/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Submit \(/ })).toBeNull();
     expect(
       (region("2026-12-31").getByRole("combobox") as HTMLSelectElement).disabled
     ).toBe(true);
@@ -423,7 +426,7 @@ describe("full-month roster interactions", () => {
     });
     expect(screen.getByText(/Use Reopen for staff input/)).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: /Submit staff month/ })
+      screen.queryByRole("button", { name: /Submit for staff/ })
     ).toBeNull();
     expect(mocks.mutations.managerSubmitMonth).not.toHaveBeenCalled();
   });
@@ -451,5 +454,156 @@ describe("full-month roster interactions", () => {
     expect(screen.queryByRole("button", { name: "Request change" })).toBeNull();
     expect(mocks.mutations.submitMonth).not.toHaveBeenCalled();
     expect(mocks.mutations.managerSubmitMonth).not.toHaveBeenCalled();
+  });
+});
+
+describe("unfilled dates, drafts and the weekly pattern", () => {
+  const state = (date: string) =>
+    screen.getByRole("region", { name: `Schedule ${date}` }).getAttribute("data-day-state");
+
+  it("labels each date by saved data and explicit drafts, not by the dropdown", () => {
+    month(
+      detail({
+        shifts: [
+          shift({ id: 1, scheduledFor: new Date("2026-12-01T00:00:00Z"), status: "approved" }),
+          shift({ id: 2, scheduledFor: new Date("2026-12-02T00:00:00Z"), status: "pending" }),
+          shift({ id: 3, scheduledFor: new Date("2026-12-03T00:00:00Z"), status: "rejected", reviewerNote: "Too many baristas" }),
+          shift({ id: 4, scheduledFor: new Date("2026-12-04T00:00:00Z"), status: "pending", specialHoursReviewRequired: true }),
+          shift({ id: 5, scheduledFor: new Date("2026-12-05T00:00:00Z"), status: "approved", kind: "day_off", fixedShift: null, designation: "day_off", timeIn: "00:00", timeOut: "00:00" }),
+          // Custom Manager hours with no fixed-shift code still count as a choice.
+          shift({ id: 6, scheduledFor: new Date("2026-12-08T00:00:00Z"), status: "approved", fixedShift: null, timeIn: "09:00", timeOut: "15:00" }),
+        ],
+      })
+    );
+    expect(state("2026-12-01")).toBe("approved");
+    expect(state("2026-12-02")).toBe("pending");
+    expect(state("2026-12-03")).toBe("rejected");
+    expect(state("2026-12-04")).toBe("special_review");
+    expect(state("2026-12-05")).toBe("approved");
+    expect(state("2026-12-08")).toBe("approved");
+    expect(state("2026-12-09")).toBe("unfilled");
+    expect(region("2026-12-09").getByText("Unfilled")).toBeTruthy();
+    expect(region("2026-12-03").getByText("Rejected — resubmit")).toBeTruthy();
+    // A rejected entry is shown as history, not prefilled as a current choice.
+    expect((region("2026-12-03").getByRole("combobox", { name: /Shift for/ }) as HTMLSelectElement).value).toBe("");
+    // 31 days − 4 with a saved active choice − 1 flagged = 26 missing (25 unfilled + 1 rejected).
+    expect(screen.getByText("26 dates missing a choice")).toBeTruthy();
+    expect(screen.getByText("0 unsaved drafts")).toBeTruthy();
+
+    choose("2026-12-09", "utility");
+    expect(state("2026-12-09")).toBe("draft");
+    expect(region("2026-12-09").getByText("Draft — not submitted")).toBeTruthy();
+    expect(screen.getByText("25 dates missing a choice")).toBeTruthy();
+    expect(screen.getByText("1 unsaved draft")).toBeTruthy();
+    // Clearing the picker removes the draft only.
+    choose("2026-12-09", "");
+    expect(state("2026-12-09")).toBe("unfilled");
+    choose("2026-12-02", "");
+    expect(state("2026-12-02")).toBe("pending");
+  });
+
+  it("marks an invalid Sunday Others draft as a problem and blocks submit", () => {
+    month();
+    choose("2026-12-06", "sunday_duty");
+    fireEvent.change(region("2026-12-06").getByLabelText("Sunday designation"), { target: { value: "others" } });
+    expect(state("2026-12-06")).toBe("invalid_draft");
+    expect(region("2026-12-06").getByText("Fix this choice")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^Submit \(/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Show unfilled hides dates that already have a choice", () => {
+    month(detail({ shifts: [shift({ id: 1, status: "approved" })] }));
+    fireEvent.click(screen.getByRole("button", { name: "Show unfilled" }));
+    expect(screen.queryByRole("region", { name: "Schedule 2026-12-01" })).toBeNull();
+    expect(screen.getAllByRole("region", { name: /Schedule 2026-12/ })).toHaveLength(30);
+  });
+
+  it("previews, applies to drafts, undoes, and submits only generated dates with fill-only checks", () => {
+    month(
+      detail({
+        shifts: [
+          shift({ id: 1, scheduledFor: new Date("2026-12-07T00:00:00Z"), status: "approved" }), // Monday approved
+          shift({ id: 2, scheduledFor: new Date("2026-12-14T00:00:00Z"), status: "pending", fixedShift: "utility", designation: "utility", timeIn: "12:00", timeOut: "21:00" }),
+        ],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Repeat weekly pattern across month/ }));
+    fireEvent.change(screen.getByLabelText("Monday"), { target: { value: "night_barista" } });
+    fireEvent.click(screen.getByRole("button", { name: /Preview/ }));
+    expect(screen.getByText("Will fill (2):")).toBeTruthy(); // Dec 21, 28
+    expect(screen.getByText("Protected, skipped (1):")).toBeTruthy(); // Dec 7
+    expect(screen.getByText(/Kept — already has an editable choice \(1\)/)).toBeTruthy(); // Dec 14
+    // Nothing is saved by preview or apply.
+    fireEvent.click(screen.getByRole("button", { name: /Apply to drafts/ }));
+    expect(mocks.mutations.submitMonth).not.toHaveBeenCalled();
+    expect(state("2026-12-21")).toBe("draft");
+    expect(state("2026-12-28")).toBe("draft");
+    expect(state("2026-12-14")).toBe("pending");
+    expect(state("2026-12-07")).toBe("approved");
+    // Undo restores the previous drafts.
+    fireEvent.click(screen.getAllByRole("button", { name: /Undo/ })[0]);
+    expect(state("2026-12-21")).toBe("unfilled");
+    // Apply again, then submit: only the generated dates, as fill-only.
+    fireEvent.click(screen.getByRole("button", { name: /Preview/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Apply to drafts/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit (2 dates)" }));
+    expect(mocks.mutations.submitMonth).toHaveBeenCalledWith({
+      rosterPeriodId: 60001,
+      selections: [
+        { scheduledFor: "2026-12-21", fixedShift: "night_barista", expectedRevision: "none", fillOnly: true },
+        { scheduledFor: "2026-12-28", fixedShift: "night_barista", expectedRevision: "none", fillOnly: true },
+      ],
+    });
+  });
+
+  it("replaces an awaiting entry only after the separate confirmation", () => {
+    month(
+      detail({
+        shifts: [shift({ id: 2, scheduledFor: new Date("2026-12-14T00:00:00Z"), status: "pending", fixedShift: "utility", designation: "utility", timeIn: "12:00", timeOut: "21:00" })],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Repeat weekly pattern across month/ }));
+    fireEvent.change(screen.getByLabelText("Monday"), { target: { value: "day_cook" } });
+    fireEvent.click(screen.getByLabelText(/Also replace my drafts and awaiting entries/));
+    fireEvent.click(screen.getByRole("button", { name: /Preview/ }));
+    expect(screen.queryByText(/Will replace/)).toBeNull(); // refused without the confirmation tick
+    fireEvent.click(screen.getByLabelText(/I understand this replaces existing editable choices/));
+    fireEvent.click(screen.getByRole("button", { name: /Preview/ }));
+    expect(screen.getByText("Will replace (1):")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Apply to drafts/ }));
+    expect(state("2026-12-14")).toBe("draft");
+    expect(region("2026-12-14").getByText(/Replaces your awaiting entry/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Submit (4 dates)" }));
+    const sent = mocks.mutations.submitMonth.mock.calls[0][0].selections;
+    const replaced = sent.find((row: { scheduledFor: string }) => row.scheduledFor === "2026-12-14");
+    expect(replaced).toMatchObject({ fixedShift: "day_cook", fillOnly: false });
+    expect(replaced.expectedRevision).not.toBe("none");
+  });
+
+  it("loads a partial source week without inventing the missing Monday", () => {
+    month(
+      detail({
+        shifts: [
+          shift({ id: 1, scheduledFor: new Date("2026-12-01T00:00:00Z"), status: "approved", fixedShift: "night_cook", designation: "cook", timeIn: "16:30", timeOut: "23:30" }),
+        ],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Repeat weekly pattern across month/ }));
+    fireEvent.change(screen.getByLabelText("Start from a week (optional)"), { target: { value: "2026-11-30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load into pattern" }));
+    expect((screen.getByLabelText("Tuesday") as HTMLSelectElement).value).toBe("night_cook");
+    expect((screen.getByLabelText("Monday") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Wednesday") as HTMLSelectElement).value).toBe("");
+  });
+
+  it("keeps the Manager's unsent drafts per staff member when switching between them", () => {
+    render(<ManagerMonthlySchedule detail={detail()} staff={mocks.staff} />);
+    fireEvent.change(screen.getByLabelText("Approved staff member"), { target: { value: "7" } });
+    choose("2026-12-02", "day_cook");
+    fireEvent.change(screen.getByLabelText("Approved staff member"), { target: { value: "8" } });
+    expect(state("2026-12-02")).toBe("unfilled");
+    expect(screen.getByRole("option", { name: /Mika — 1 unsent draft/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Approved staff member"), { target: { value: "7" } });
+    expect(state("2026-12-02")).toBe("draft");
   });
 });

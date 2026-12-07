@@ -21,6 +21,7 @@ import {
   validateShiftTimes,
 } from "../../shared/rosterRules";
 import {
+  dateRevision,
   availableShiftOptions,
   inferFixedShift,
   mondayOfWeek,
@@ -59,6 +60,17 @@ const selectionInput = z.object({
     .optional(),
   otherDesignation: z.string().max(100).optional(),
 });
+/**
+ * Monthly/weekly submissions may say what the editor saw for each date.
+ * expectedRevision: fingerprint of the person's saved entries for that date
+ * ("none" = nothing pending/approved). fillOnly: only fill a date that has no
+ * pending/approved entry. Either check failing rejects the whole batch.
+ */
+const submitSelectionInput = selectionInput.extend({
+  expectedRevision: z.string().min(1).max(64).optional(),
+  fillOnly: z.boolean().optional(),
+});
+type SubmitSelection = z.infer<typeof submitSelectionInput>;
 const shiftInput = z.object({
   scheduledFor: dateInput,
   timeIn: z.string(),
@@ -283,7 +295,7 @@ function rawSchedule(
 async function submitSelections(
   actor: Actor,
   rosterPeriodId: number,
-  selections: ScheduleSelection[],
+  selections: SubmitSelection[],
   weekStart?: string,
   targetUserId = actor.id,
   managerEntry = false
@@ -308,7 +320,35 @@ async function submitSelections(
     )
       fail("Choose only one entry per date");
     const specials = await tx.getSpecialHours();
-    const resolved = selections.map(selection => {
+    const shifts = await tx.getShifts();
+    // Stale-write protection runs before anything is written.
+    const stale = selections.filter(selection => {
+      if (selection.expectedRevision === undefined && !selection.fillOnly) return false;
+      const forDate = shifts.filter(
+        shift =>
+          shift.staffUserId === targetUserId &&
+          dateKey(shift.scheduledFor) === selection.scheduledFor
+      );
+      const current = dateRevision(forDate);
+      if (selection.fillOnly && current !== "none") return true;
+      return (
+        selection.expectedRevision !== undefined &&
+        selection.expectedRevision !== current
+      );
+    });
+    if (stale.length)
+      fail(
+        `Schedules changed since this page was loaded (${stale
+          .map(selection => selection.scheduledFor)
+          .join(", ")}). Nothing was saved. Refresh, review those dates, then submit again.`,
+        "CONFLICT"
+      );
+    const resolved = selections.map(raw => {
+      const {
+        expectedRevision: _expectedRevision,
+        fillOnly: _fillOnly,
+        ...selection
+      } = raw;
       inPeriod(period, selection.scheduledFor);
       if (
         weekStart !== undefined &&
@@ -319,7 +359,6 @@ async function submitSelections(
         );
       return resolve(selection, specials);
     });
-    const shifts = await tx.getShifts();
     const replacements = resolved.map(selection => {
       const sameDay = shifts.filter(
         shift =>
@@ -345,12 +384,9 @@ async function submitSelections(
           "Manager must review duplicate existing entries first",
           "CONFLICT"
         );
-      return (
-        sameDay.find(shift => shift.status === "pending") ??
-        sameDay
-          .filter(shift => shift.status === "rejected")
-          .sort((a, b) => b.id - a.id)[0]
-      );
+      // Only a pending entry is replaced. Rejected entries stay in history;
+      // a resubmission becomes a new pending entry.
+      return sameDay.find(shift => shift.status === "pending");
     });
     const excluded = replacements
       .filter((shift): shift is MonthlyShift => Boolean(shift))
@@ -464,7 +500,7 @@ export const rosterRouter = router({
     .input(
       z.object({
         rosterPeriodId: idInput,
-        selections: z.array(selectionInput).min(1).max(31),
+        selections: z.array(submitSelectionInput).min(1).max(31),
       })
     )
     .mutation(({ input, ctx }) =>
@@ -475,7 +511,7 @@ export const rosterRouter = router({
       z.object({
         rosterPeriodId: idInput,
         staffUserId: idInput,
-        selections: z.array(selectionInput).min(1).max(31),
+        selections: z.array(submitSelectionInput).min(1).max(31),
       })
     )
     .mutation(({ input, ctx }) => {
@@ -494,7 +530,7 @@ export const rosterRouter = router({
       z.object({
         rosterPeriodId: idInput,
         weekStart: dateInput,
-        selections: z.array(selectionInput).min(1).max(7),
+        selections: z.array(submitSelectionInput).min(1).max(7),
       })
     )
     .mutation(({ input, ctx }) =>
@@ -509,7 +545,7 @@ export const rosterRouter = router({
     .input(
       z.object({
         rosterPeriodId: idInput,
-        selections: z.array(selectionInput).min(1).max(7),
+        selections: z.array(submitSelectionInput).min(1).max(7),
       })
     )
     .mutation(({ input, ctx }) =>
@@ -1319,6 +1355,50 @@ export const rosterRouter = router({
         });
         return { rosterLabel: period.label, dtrRows };
       });
+    }),
+  /**
+   * Clean DTR export for any date range (e.g. payroll cutoffs that cross
+   * months). Approved entries only; same columns as the monthly export.
+   */
+  exportDtrRange: protectedProcedure
+    .input(z.object({ startDate: dateInput, endDate: dateInput }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== "manager" && ctx.user.role !== "head_chef")
+        fail("Only Manager or Head Chef can export DTR schedules", "FORBIDDEN");
+      if (input.startDate > input.endDate)
+        fail("The start date must be on or before the end date");
+      const days =
+        (Date.parse(`${input.endDate}T00:00:00Z`) -
+          Date.parse(`${input.startDate}T00:00:00Z`)) /
+          86_400_000 +
+        1;
+      if (days > 62) fail("Choose a range of up to 62 days");
+      const shifts = await rosterMonthlyDb.shiftsInRange(
+        input.startDate,
+        input.endDate,
+        ctx.user.role === "manager"
+      );
+      if (
+        shifts.some(
+          shift =>
+            shift.status === "approved" && shift.specialHoursReviewRequired
+        )
+      )
+        fail(
+          "Approved shifts with unresolved special-hours flags cannot be exported. Resolve them first."
+        );
+      const dtrRows = approvedPayrollRows(shifts);
+      if (!dtrRows.length)
+        fail("There are no approved schedule entries in that date range");
+      const periodIds = Array.from(new Set(shifts.map(shift => shift.rosterPeriodId)));
+      for (const rosterPeriodId of periodIds)
+        await rosterMonthlyDb.recordAudit({
+          rosterPeriodId,
+          action: "dtr_schedule_exported",
+          details: `Approved clean DTR schedule exported for ${input.startDate} to ${input.endDate}.`,
+          performedById: ctx.user.id,
+        });
+      return { rosterLabel: `DTR ${input.startDate} to ${input.endDate}`, dtrRows };
     }),
   updateCoverageRule: protectedProcedure
     .input(

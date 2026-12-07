@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
       "finalizePeriod",
       "reopenFinalizedPeriod",
       "exportDtrSchedule",
+      "exportDtrRange",
     ].map(name => [name, vi.fn()])
   ),
   listInput: vi.fn(),

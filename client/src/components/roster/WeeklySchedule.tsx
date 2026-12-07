@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   availableShiftOptions,
+  dateRevision,
   resolveScheduleSelection,
   type ScheduleSelection,
 } from "@shared/rosterMonthly";
@@ -189,27 +190,47 @@ export function WeeklySchedule({
     [detail.shifts, userId]
   );
   const [drafts, setDrafts] = useState<Record<string, ScheduleSelection>>({});
+  // What each date showed when this week was opened, and its saved fingerprint.
+  const [baseline, setBaseline] = useState<
+    Record<string, { selection: ScheduleSelection; revision: string }>
+  >({});
   const editable =
     detail.period.status === "open" && !detail.period.staffEditsLocked;
-  useEffect(() => {
+  const savedForDate = (date: string) =>
+    ownShifts.filter(shift => dateKey(shift.scheduledFor) === date);
+  const initialFor = (date: string): ScheduleSelection => {
+    const saved = savedForDate(date);
+    // Rejected entries are never prefilled as if they were a current choice.
+    const existing =
+      saved.find(shift => shift.status === "approved") ??
+      saved.find(shift => shift.status !== "rejected");
+    return existing
+      ? selectionFromShift(existing, detail.specialHours)
+      : { scheduledFor: date, fixedShift: "", designation: "barista" };
+  };
+  const resetWeek = () => {
     const initial: Record<string, ScheduleSelection> = {};
+    const base: Record<string, { selection: ScheduleSelection; revision: string }> = {};
     for (const date of week?.dates ?? []) {
-      const existing =
-        ownShifts.find(
-          shift =>
-            dateKey(shift.scheduledFor) === date && shift.status === "approved"
-        ) ??
-        ownShifts.find(
-          shift =>
-            dateKey(shift.scheduledFor) === date && shift.status !== "rejected"
-        ) ??
-        ownShifts.find(shift => dateKey(shift.scheduledFor) === date);
-      initial[date] = existing
-        ? selectionFromShift(existing, detail.specialHours)
-        : { scheduledFor: date, fixedShift: "", designation: "barista" };
+      initial[date] = initialFor(date);
+      base[date] = { selection: initial[date], revision: dateRevision(savedForDate(date)) };
     }
     setDrafts(initial);
-  }, [week, ownShifts, detail.specialHours]);
+    setBaseline(base);
+  };
+  // Rebuild only when the week (or month) changes — a data refresh never wipes edits.
+  useEffect(resetWeek, [week?.weekStart, detail.period.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = (date: string) => {
+    const draft = drafts[date];
+    const base = baseline[date]?.selection;
+    if (!draft?.fixedShift) return false;
+    return (
+      !base ||
+      draft.fixedShift !== base.fixedShift ||
+      (draft.designation ?? "barista") !== (base.designation ?? "barista") ||
+      (draft.otherDesignation ?? "") !== (base.otherDesignation ?? "")
+    );
+  };
   const submit = trpc.roster.submitWeek.useMutation({
     onSuccess: async result => {
       await utils.roster.detail.invalidate({
@@ -219,6 +240,7 @@ export function WeeklySchedule({
       toast.success(
         `${result.ids.length} weekly selections submitted together for approval.`
       );
+      resetWeek();
     },
     onError: error => toast.error(error.message),
   });
@@ -229,12 +251,11 @@ export function WeeklySchedule({
         (shift.status === "approved" ||
           (shift.status !== "rejected" && shift.specialHoursReviewRequired))
     );
-  const selections = (week?.dates ?? [])
-    .filter(date => !lockedForDate(date))
-    .map(date => drafts[date])
-    .filter((selection): selection is ScheduleSelection =>
-      Boolean(selection?.fixedShift)
-    );
+  // Only dates the person actually changed are submitted.
+  const changedDates = (week?.dates ?? []).filter(
+    date => !lockedForDate(date) && changed(date)
+  );
+  const selections = changedDates.map(date => drafts[date]);
   const save = () => {
     if (!editable || !week || selections.length === 0) return;
     try {
@@ -250,7 +271,17 @@ export function WeeklySchedule({
     submit.mutate({
       rosterPeriodId: detail.period.id,
       weekStart: week.weekStart,
-      selections,
+      selections: changedDates.map(date => ({
+        scheduledFor: date,
+        fixedShift: drafts[date].fixedShift,
+        ...(drafts[date].fixedShift === "sunday_duty"
+          ? {
+              designation: drafts[date].designation ?? "barista",
+              otherDesignation: drafts[date].otherDesignation || undefined,
+            }
+          : {}),
+        expectedRevision: baseline[date]?.revision ?? "none",
+      })),
     });
   };
   const copyPrevious = () => {

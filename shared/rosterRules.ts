@@ -14,8 +14,8 @@ export type RosterFixedShiftCode = (typeof ROSTER_FIXED_SHIFT_CODES)[number];
 export const ROSTER_FIXED_SHIFTS = [
   { code: "morning_barista", label: "Morning Barista", designation: "barista", timeIn: "07:15", timeOut: "16:30", description: "7:15 AM – 4:30 PM" },
   { code: "night_barista", label: "Night Barista", designation: "barista", timeIn: "16:30", timeOut: "23:30", description: "4:30 PM – 11:30 PM" },
-  { code: "day_cook", label: "Day Cook", designation: "cook", timeIn: "07:30", timeOut: "16:30", description: "7:30 AM – 4:30 PM" },
-  { code: "night_cook", label: "Night Cook", designation: "cook", timeIn: "16:30", timeOut: "23:30", description: "4:30 PM – 11:30 PM" },
+  { code: "day_cook", label: "Day Cook/Chef", designation: "cook", timeIn: "07:30", timeOut: "16:30", description: "7:30 AM – 4:30 PM" },
+  { code: "night_cook", label: "Night Cook/Chef", designation: "cook", timeIn: "16:30", timeOut: "23:30", description: "4:30 PM – 11:30 PM" },
   { code: "utility", label: "Utility", designation: "utility", timeIn: "12:00", timeOut: "21:00", description: "12:00 NN – 9:00 PM" },
 ] as const;
 

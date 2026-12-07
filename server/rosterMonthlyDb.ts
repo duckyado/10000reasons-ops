@@ -123,6 +123,32 @@ export const rosterMonthlyDb = {
         .limit(1)
     )[0];
   },
+  /** Approved-export source: entries in a date range across months (read-only). */
+  async shiftsInRange(startDate: string, endDate: string, includeArchived: boolean) {
+    const db = await requireDb();
+    const staff = alias(users, "range_roster_staff");
+    return db
+      .select({
+        ...getTableColumns(rosterShifts),
+        staffName: staff.name,
+        periodStatus: rosterPeriods.status,
+      })
+      .from(rosterShifts)
+      .innerJoin(rosterPeriods, eq(rosterShifts.rosterPeriodId, rosterPeriods.id))
+      .leftJoin(staff, eq(rosterShifts.staffUserId, staff.id))
+      .where(
+        and(
+          gte(rosterShifts.scheduledFor, asDate(startDate)),
+          lte(rosterShifts.scheduledFor, asDate(endDate)),
+          includeArchived ? undefined : ne(rosterPeriods.status, "archived")
+        )
+      )
+      .orderBy(rosterShifts.scheduledFor, rosterShifts.timeIn, staff.name);
+  },
+  async recordAudit(values: MonthlyAuditValues) {
+    const db = await requireDb();
+    await db.insert(rosterAuditEvents).values(values);
+  },
   async detail(rosterPeriodId: number) {
     const db = await requireDb();
     const staff = alias(users, "monthly_roster_staff");

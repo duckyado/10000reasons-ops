@@ -176,3 +176,14 @@
 Staff default to all calendar-month dates grouped by week and submit up to 31 selections together. Manager entry uses an approved-account selector, permits partial or full-month submissions while staff input is locked in an open month, and records Manager attribution without silently replacing approvals. Local month drafts persist across tab switches; optional weekly entry and existing custom-duty corrections remain.
 
 TypeScript, all 252 tests across 38 files, production build, and diff checks passed. Read-only real-data mocked-transport checks at 390px, 768px, and 1440px confirmed all 31 December dates, Sunday 12:00–22:30/Day Off/Leave choices, retained drafts, two-date submission counts, and no page errors or horizontal overflow. No schema migration or live test submission was needed. Fresh read-only December verification still showed open period 60001 with zero shifts, zero requests, and zero special-hour rules.
+
+## Batch 17 — Off-Manus hosting + scheduling completion (Claude, December 7, 2026)
+- [x] Carried the off-Manus migration onto the Dec 7 export: staff username/password + Google sign-in, decline notifications (bell, phone, email), owner-alert email, manager backup download, Render/TiDB deploy files
+- [x] Monthly editor submits only explicit drafts (never prefilled pending/rejected entries); rejected entries stay in history and a resubmission is a new pending entry
+- [x] Per-date states with outline + icon + text: Unfilled, Draft — not submitted, Fix this choice, Awaiting approval, Approved, Needs special-hours review, Rejected — resubmit; missing/unsaved counts; Show unfilled; Jump to next gap
+- [x] Repeat weekly pattern across month (staff + Manager on-behalf): weekday template, load from a source week (partial weeks stay blank), Preview → Apply to drafts → Undo → Submit; fill-only default; confirmed replace; protected dates never touched; per-date Sunday/special-hours resolution
+- [x] Server stale-write protection: per-date expectedRevision + fillOnly on submitMonth/managerSubmitMonth/submitWeek; stale batches rejected atomically (no partial schedule/audit writes)
+- [x] Manager drafts kept per staff member when switching; weekly tab no longer resubmits prefills or loses edits on refresh
+- [x] Shift labels "Day Cook/Chef", "Night Cook/Chef"
+- [x] DTR export by whole month or date range (payroll cutoffs across months), Manager/Head Chef only, same five columns, special-hours safeguard
+- Verified: type check, 296 tests, production build, git diff --check; end-to-end on a copy of the Dec 7 database (25 checks, real December entries unchanged); phone 390 / iPad 768 / desktop 1440 with no page errors or horizontal overflow

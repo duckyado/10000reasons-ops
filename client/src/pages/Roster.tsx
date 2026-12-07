@@ -60,7 +60,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import * as XLSX from "xlsx";
+import { ExportDtrDialog } from "@/components/roster/ExportDtrDialog";
 
 export default function Roster() {
   const { user } = useAuth();
@@ -154,20 +154,6 @@ export default function Roster() {
     },
     onError: mutationError,
   });
-  const exportDtr = trpc.roster.exportDtrSchedule.useMutation({
-    onSuccess: result => {
-      const book = XLSX.utils.book_new();
-      // Use the server's clean approved schedule rows, never append status or calculated hours.
-      XLSX.utils.book_append_sheet(
-        book,
-        XLSX.utils.json_to_sheet(result.dtrRows),
-        "DTR Schedule"
-      );
-      XLSX.writeFile(book, rosterExportFilename(result.rosterLabel));
-      toast.success("DTR schedule downloaded.");
-    },
-    onError: mutationError,
-  });
   const shifts = detail?.shifts ?? [];
   const normalizedDuty = useMemo(
     () =>
@@ -229,16 +215,7 @@ export default function Roster() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {period && canExport && (
-              <Button
-                variant="outline"
-                disabled={exportDtr.isPending}
-                onClick={() => exportDtr.mutate({ rosterPeriodId: period.id })}
-              >
-                <Download className="mr-2 h-4 w-4" />
-                {exportDtr.isPending ? "Preparing…" : "Export DTR schedule"}
-              </Button>
-            )}
+            {period && canExport && <ExportDtrDialog period={period} />}
             {isManager && (
               <Button onClick={() => setShowCreate(true)}>
                 <Plus className="mr-2 h-4 w-4" />

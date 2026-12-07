@@ -169,7 +169,7 @@ beforeEach(() => {
 });
 
 describe("monthly roster transactional router", () => {
-  it("allows weekday-only weeks and Day Off/Leave, upserting pending and rejected rows atomically", async () => {
+  it("allows weekday-only weeks and Day Off/Leave, replacing pending rows and keeping rejected history", async () => {
     const db = memory({
       shifts: [
         shift(),
@@ -185,14 +185,13 @@ describe("monthly roster transactional router", () => {
         { scheduledFor: "2026-12-03", fixedShift: "leave" },
       ],
     });
-    expect(result.ids).toEqual([1, 2, 3]);
-    expect(db.state.shifts).toHaveLength(3);
-    expect(db.state.shifts.map(row => row.kind)).toEqual([
-      "duty",
-      "day_off",
-      "leave",
-    ]);
-    expect(db.state.shifts.every(row => row.status === "pending")).toBe(true);
+    // Pending #1 is replaced; rejected #2 stays as history and the Day Off is a new entry.
+    expect(result.ids).toEqual([1, 3, 4]);
+    expect(db.state.shifts).toHaveLength(4);
+    expect(db.state.shifts.find(row => row.id === 2)?.status).toBe("rejected");
+    const active = db.state.shifts.filter(row => row.status !== "rejected");
+    expect(active.map(row => row.kind)).toEqual(["duty", "day_off", "leave"]);
+    expect(active.every(row => row.status === "pending")).toBe(true);
     expect(db.state.audits).toHaveLength(3);
   });
   it("rolls back every weekly write if audit persistence fails", async () => {
@@ -979,7 +978,7 @@ describe("Manager monthly entry for staff", () => {
       submittedById: 1,
     });
   });
-  it("upserts only the selected staff member's pending/rejected entries", async () => {
+  it("replaces only the selected staff member's pending entries and keeps rejected history", async () => {
     approvedTarget();
     const db = memory({
       shifts: [
@@ -998,12 +997,17 @@ describe("Manager monthly entry for staff", () => {
       staffUserId: 2,
       selections,
     });
-    expect(db.state.shifts).toHaveLength(4);
+    expect(db.state.shifts).toHaveLength(5);
     expect(db.state.shifts.find(row => row.id === 1)?.fixedShift).toBe(
       "morning_barista"
     );
     expect(db.state.shifts.find(row => row.id === 2)?.kind).toBe("day_off");
-    expect(db.state.shifts.find(row => row.id === 3)?.kind).toBe("leave");
+    expect(db.state.shifts.find(row => row.id === 3)?.status).toBe("rejected");
+    expect(
+      db.state.shifts.find(
+        row => row.staffUserId === 2 && row.status === "pending" && row.kind === "leave"
+      )?.scheduledFor
+    ).toBeTruthy();
     expect(db.state.audits[0].action).toBe("manager_shift_edited");
   });
   it("accepts an entire 31-day month for the selected staff member", async () => {
@@ -1082,4 +1086,123 @@ describe("Manager monthly entry for staff", () => {
       expect(db.state.audits).toHaveLength(0);
     }
   );
+});
+
+describe("stale-safe monthly submissions (expected state / fill-only)", () => {
+  it("rejects the whole batch when a date changed after the editor loaded it", async () => {
+    const pendingByOther = shift({ id: 7, scheduledFor: "2026-12-03", updatedAt: new Date("2026-12-07T10:00:00Z") });
+    const db = memory({ shifts: [pendingByOther] });
+    await expect(
+      caller("staff").submitMonth({
+        rosterPeriodId: 1,
+        selections: [
+          { scheduledFor: "2026-12-02", fixedShift: "morning_barista", expectedRevision: "none", fillOnly: true },
+          // The editor saw nothing on Dec 3, but a pending entry was saved since.
+          { scheduledFor: "2026-12-03", fixedShift: "utility", expectedRevision: "none", fillOnly: true },
+        ],
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("2026-12-03") });
+    expect(db.state.shifts).toHaveLength(1);
+    expect(db.state.shifts[0]).toMatchObject({ id: 7, fixedShift: "morning_barista" });
+    expect(db.state.audits).toHaveLength(0);
+  });
+
+  it("rejects a replacement whose saved entry was edited after preview", async () => {
+    const { dateRevision } = await import("../shared/rosterMonthly");
+    const seen = shift({ id: 4, scheduledFor: "2026-12-04", updatedAt: new Date("2026-12-07T10:00:00Z") });
+    const seenRevision = dateRevision([seen]);
+    const db = memory({ shifts: [{ ...seen, fixedShift: "utility", timeIn: "12:00", timeOut: "21:00", designation: "utility", updatedAt: new Date("2026-12-07T10:05:00Z") }] });
+    await expect(
+      caller("staff").submitMonth({
+        rosterPeriodId: 1,
+        selections: [{ scheduledFor: "2026-12-04", fixedShift: "night_barista", expectedRevision: seenRevision }],
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(db.state.shifts[0].fixedShift).toBe("utility");
+    expect(db.state.audits).toHaveLength(0);
+  });
+
+  it("accepts a confirmed replacement when the saved entry is unchanged", async () => {
+    const { dateRevision } = await import("../shared/rosterMonthly");
+    const seen = shift({ id: 4, scheduledFor: "2026-12-04", updatedAt: new Date("2026-12-07T10:00:00Z") });
+    const db = memory({ shifts: [seen] });
+    await caller("staff").submitMonth({
+      rosterPeriodId: 1,
+      selections: [{ scheduledFor: "2026-12-04", fixedShift: "night_barista", expectedRevision: dateRevision([seen]) }],
+    });
+    expect(db.state.shifts).toHaveLength(1);
+    expect(db.state.shifts[0]).toMatchObject({ id: 4, fixedShift: "night_barista", status: "pending" });
+  });
+
+  it("fill-only fills a date whose only saved entry was rejected, keeping the rejection", async () => {
+    const db = memory({ shifts: [shift({ id: 5, scheduledFor: "2026-12-05", status: "rejected" })] });
+    await caller("staff").submitMonth({
+      rosterPeriodId: 1,
+      selections: [{ scheduledFor: "2026-12-05", fixedShift: "day_off", expectedRevision: "none", fillOnly: true }],
+    });
+    expect(db.state.shifts).toHaveLength(2);
+    expect(db.state.shifts.find(row => row.id === 5)?.status).toBe("rejected");
+    expect(db.state.shifts.find(row => row.id !== 5)).toMatchObject({ kind: "day_off", status: "pending" });
+  });
+
+  it("fill-only refuses a Manager on-behalf write over a pending entry", async () => {
+    vi.mocked(getApprovedRosterUsers).mockResolvedValue([{ id: 2, name: "Target", role: "staff" }] as never);
+    const db = memory({ shifts: [shift({ id: 9, staffUserId: 2, scheduledFor: "2026-12-07" })] });
+    await expect(
+      caller("manager", 99).managerSubmitMonth({
+        rosterPeriodId: 1,
+        staffUserId: 2,
+        selections: [{ scheduledFor: "2026-12-07", fixedShift: "utility", fillOnly: true }],
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(db.state.shifts[0].fixedShift).toBe("morning_barista");
+  });
+
+  it("still rejects weekday shifts on Sunday and Leave-free rules on the server", async () => {
+    memory();
+    await expect(
+      caller("staff").submitMonth({
+        rosterPeriodId: 1,
+        selections: [{ scheduledFor: "2026-12-06", fixedShift: "morning_barista", expectedRevision: "none" }],
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("DTR export by date range", () => {
+  const rows = [
+    shift({ id: 1, scheduledFor: new Date("2026-11-28T00:00:00Z"), status: "approved", staffName: "Venus", rosterPeriodId: 5 }),
+    shift({ id: 2, scheduledFor: new Date("2026-12-01T00:00:00Z"), status: "approved", staffName: "Thor", kind: "day_off", fixedShift: "day_off", designation: "day_off", timeIn: "00:00", timeOut: "00:00", rosterPeriodId: 6 }),
+    shift({ id: 3, scheduledFor: new Date("2026-12-02T00:00:00Z"), status: "pending", staffName: "Thor", rosterPeriodId: 6 }),
+    shift({ id: 4, scheduledFor: new Date("2026-12-03T00:00:00Z"), status: "rejected", staffName: "Thor", rosterPeriodId: 6 }),
+  ];
+  beforeEach(() => {
+    vi.spyOn(rosterMonthlyDb, "shiftsInRange").mockResolvedValue(rows as never);
+    vi.spyOn(rosterMonthlyDb, "recordAudit").mockResolvedValue(undefined);
+  });
+
+  it("blocks staff even when called directly", async () => {
+    await expect(caller("staff").exportDtrRange({ startDate: "2026-11-28", endDate: "2026-12-12" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(rosterMonthlyDb.shiftsInRange).not.toHaveBeenCalled();
+  });
+
+  it("exports approved rows across months with exactly the five DTR columns", async () => {
+    const result = await caller("head_chef").exportDtrRange({ startDate: "2026-11-28", endDate: "2026-12-12" });
+    expect(result.dtrRows).toEqual([
+      { Date: "2026-11-28", Staff: "Venus", "Time In": "07:15", "Time Out": "16:30", Designation: "Barista" },
+      { Date: "2026-12-01", Staff: "Thor", "Time In": "", "Time Out": "", Designation: "Day Off" },
+    ]);
+    // Head Chef cannot see archived history; Manager can.
+    expect(rosterMonthlyDb.shiftsInRange).toHaveBeenCalledWith("2026-11-28", "2026-12-12", false);
+    await caller("manager").exportDtrRange({ startDate: "2026-11-28", endDate: "2026-12-12" });
+    expect(rosterMonthlyDb.shiftsInRange).toHaveBeenLastCalledWith("2026-11-28", "2026-12-12", true);
+    expect(rosterMonthlyDb.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ rosterPeriodId: 5, action: "dtr_schedule_exported" }));
+  });
+
+  it("refuses approved entries with unresolved special-hours flags, reversed and over-long ranges", async () => {
+    vi.mocked(rosterMonthlyDb.shiftsInRange).mockResolvedValue([{ ...rows[0], specialHoursReviewRequired: true }] as never);
+    await expect(caller("manager").exportDtrRange({ startDate: "2026-11-28", endDate: "2026-12-12" })).rejects.toThrow(/special-hours/);
+    await expect(caller("manager").exportDtrRange({ startDate: "2026-12-12", endDate: "2026-11-28" })).rejects.toThrow(/start date/);
+    await expect(caller("manager").exportDtrRange({ startDate: "2026-10-01", endDate: "2026-12-31" })).rejects.toThrow(/62 days/);
+  });
 });
