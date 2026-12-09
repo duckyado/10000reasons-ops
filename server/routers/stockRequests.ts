@@ -4,7 +4,7 @@ import { createStockRequest, getStockRequests, reRequestStock, reviewStockReques
 import { protectedProcedure, router } from "../_core/trpc";
 import { getPublicBaseUrl } from "../_core/cookies";
 import { ENV } from "../_core/env";
-import { notifyStockDeclines } from "../staffNotifications";
+import { notifyStockDeclines, notifyTeamOfDeclines } from "../staffNotifications";
 import type { TrpcContext } from "../_core/context";
 
 type ReviewResult = Awaited<ReturnType<typeof reviewStockRequests>>;
@@ -17,6 +17,11 @@ function announceDeclines(result: ReviewResult, remarks: string | undefined, ctx
   void notifyStockDeclines(result.declined, remarks, reviewerName, appUrl).catch(error =>
     console.warn("[Notify] Stock decline notifications failed:", String(error))
   );
+  // Manager declines also go to everyone else's bell (no phone pop-up or email).
+  if (ctx.user.role === "manager")
+    void notifyTeamOfDeclines(result.declined, remarks, { id: ctx.user.id, name: reviewerName }).catch(error =>
+      console.warn("[Notify] Team decline notice failed:", String(error))
+    );
 }
 
 export const stockRequestsRouter = router({

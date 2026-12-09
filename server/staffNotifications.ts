@@ -148,3 +148,44 @@ export async function removePushSubscription(userId: number, endpoint: string) {
     .delete(pushSubscriptions)
     .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)));
 }
+
+/** Team awareness: one bell-only notice to everyone else when the Manager declines. */
+export function buildTeamDeclineMessage(
+  declined: Array<Pick<StockRequest, "itemName" | "quantityNeeded" | "unit"> & { requesterName: string | null }>,
+  reason: string | undefined,
+  reviewerName: string
+) {
+  if (declined.length === 0) return null;
+  const items = declined.map(r => `${r.itemName} (${fmtQty(r.quantityNeeded)} ${r.unit}, ${r.requesterName?.split(" ")[0] || "staff"})`);
+  const trimmedReason = reason?.trim().replace(/[.!?]*$/, "");
+  return {
+    type: "stock_request_declined_team",
+    title: declined.length === 1 ? `Declined: ${declined[0]!.itemName}` : `${declined.length} stock requests declined`,
+    content: `${reviewerName} declined ${items.join(", ")}.${trimmedReason ? ` Reason: ${trimmedReason}.` : ""}`,
+    link: "/stock-requests",
+  };
+}
+
+export async function notifyTeamOfDeclines(
+  declined: Pick<StockRequest, "itemName" | "quantityNeeded" | "unit" | "submittedById">[],
+  reason: string | undefined,
+  reviewer: { id: number; name: string }
+) {
+  const db = await getDb();
+  if (!db || declined.length === 0) return;
+  const requesterIds = new Set(declined.map(r => r.submittedById));
+  const people = await db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(and(eq(users.isApproved, 1), isNull(users.removedAt)));
+  const nameOf = new Map(people.map(p => [p.id, p.name]));
+  const message = buildTeamDeclineMessage(
+    declined.map(r => ({ ...r, requesterName: nameOf.get(r.submittedById) ?? null })),
+    reason,
+    reviewer.name
+  );
+  if (!message) return;
+  const recipients = people.filter(p => p.id !== reviewer.id && !requesterIds.has(p.id));
+  if (recipients.length === 0) return;
+  await db.insert(userNotifications).values(recipients.map(p => ({ userId: p.id, ...message })));
+}

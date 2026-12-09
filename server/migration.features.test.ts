@@ -60,3 +60,23 @@ describe("stock decline notifications", () => {
     expect(message!.notification.content).toContain("No reason was given.");
   });
 });
+
+describe("team decline notice", () => {
+  it("names each item, the requester and the reason in one bell message", async () => {
+    const { buildTeamDeclineMessage } = await import("./staffNotifications");
+    const one = buildTeamDeclineMessage([{ itemName: "Fresh Milk", quantityNeeded: "4.000", unit: "L", requesterName: "Rachel Capangpangan" }], "Still 2 boxes.", "Jus")!;
+    expect(one.title).toBe("Declined: Fresh Milk");
+    expect(one.content).toBe("Jus declined Fresh Milk (4 L, Rachel). Reason: Still 2 boxes.");
+    const many = buildTeamDeclineMessage(
+      [
+        { itemName: "Cream", quantityNeeded: "2", unit: "L", requesterName: "Venus Fernandez" },
+        { itemName: "Ice", quantityNeeded: "1", unit: "bag", requesterName: null },
+      ],
+      undefined,
+      "Jus"
+    )!;
+    expect(many.title).toBe("2 stock requests declined");
+    expect(many.content).toBe("Jus declined Cream (2 L, Venus), Ice (1 bag, staff).");
+    expect(buildTeamDeclineMessage([], "x", "Jus")).toBeNull();
+  });
+});

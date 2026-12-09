@@ -1,3 +1,5 @@
+import { Link } from "wouter";
+import { useState } from "react";
 import AppLayout from "@/components/AppLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -197,37 +199,109 @@ export default function Dashboard() {
         </div>
 
         <div>
-          {/* Recent Stock Requests */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold">Recent Stock Requests</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!stats?.recentStockRequests?.length ? (
-                <p className="text-sm text-muted-foreground text-center py-4">No requests yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {stats.recentStockRequests.map((req) => (
-                    <div key={req.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{req.itemName}</p>
-                        <p className="text-xs text-muted-foreground">{req.quantityNeeded} {req.unit} · {new Date(req.createdAt).toLocaleDateString()}</p>
-                      </div>
-                      <Badge className={
-                        req.status === "manager_approved" ? "bg-emerald-100 text-emerald-700 border-emerald-200" :
-                        req.status.includes("rejected") ? "bg-red-100 text-red-700 border-red-200" :
-                        "bg-yellow-100 text-yellow-700 border-yellow-200"
-                      }>
-                        {STATUS_LABELS[req.status]}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {/* Team stock requests — everyone can see them; declines show who and why */}
+          <TeamStockRequests requests={stats?.recentStockRequests ?? []} />
         </div>
       </div>
     </AppLayout>
+  );
+}
+
+type TeamRequest = {
+  id: number;
+  itemName: string;
+  quantityNeeded: string;
+  unit: string;
+  status: string;
+  createdAt: string | Date;
+  submittedByName: string | null;
+  declinedBy: string | null;
+  declineReason: string | null;
+};
+
+function TeamStockRequests({ requests }: { requests: TeamRequest[] }) {
+  const [declinedOnly, setDeclinedOnly] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const declined = requests.filter(r => r.status.includes("rejected"));
+  const list = declinedOnly ? declined : requests;
+  const visible = showAll ? list : list.slice(0, 8);
+  const qty = (value: string) => String(Math.round(Number(value) * 1000) / 1000);
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base font-semibold">Team stock requests · last 7 days</CardTitle>
+          <div className="flex gap-1.5 text-xs">
+            <button
+              className={`rounded-full border px-2.5 py-1 ${!declinedOnly ? "bg-foreground text-background" : "text-muted-foreground"}`}
+              onClick={() => setDeclinedOnly(false)}
+            >
+              All ({requests.length})
+            </button>
+            <button
+              className={`rounded-full border px-2.5 py-1 ${declinedOnly ? "bg-red-700 text-white border-red-700" : "text-red-700 border-red-200"}`}
+              onClick={() => setDeclinedOnly(true)}
+            >
+              Declined ({declined.length})
+            </button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {visible.length === 0 ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">
+            {declinedOnly ? "No declined requests in the last 7 days." : "No stock requests in the last 7 days."}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {visible.map(req => {
+              const isDeclined = req.status.includes("rejected");
+              return (
+                <div
+                  key={req.id}
+                  className={`rounded-lg border px-3 py-2 ${isDeclined ? "border-red-200 bg-red-50/60 border-l-4 border-l-red-600" : "border-border"}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground">
+                        {req.itemName} <span className="font-normal text-muted-foreground">· {qty(req.quantityNeeded)} {req.unit}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {req.submittedByName ?? "Staff"} · {new Date(req.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <Badge
+                      className={`shrink-0 ${
+                        req.status === "manager_approved"
+                          ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                          : isDeclined
+                            ? "bg-red-100 text-red-700 border-red-200"
+                            : "bg-yellow-100 text-yellow-700 border-yellow-200"
+                      }`}
+                    >
+                      {isDeclined ? "Declined" : STATUS_LABELS[req.status]}
+                    </Badge>
+                  </div>
+                  {isDeclined && (
+                    <p className="mt-1.5 break-words text-xs text-red-800">
+                      <strong>Declined by {req.declinedBy ?? (req.status === "manager_rejected" ? "Manager" : "Head Chef")}:</strong>{" "}
+                      {req.declineReason?.trim() || "no reason given"}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-3 flex items-center justify-between text-xs">
+          {list.length > 8 ? (
+            <button className="text-muted-foreground underline" onClick={() => setShowAll(v => !v)}>
+              {showAll ? "Show fewer" : `Show all ${list.length}`}
+            </button>
+          ) : <span />}
+          <Link href="/stock-requests" className="font-medium text-primary underline">Open Stock Requests →</Link>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

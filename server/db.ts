@@ -1284,11 +1284,7 @@ export async function getDashboardStats() {
       .from(stockRequests)
       .where(eq(stockRequests.status, "chef_approved")),
     getLowStockItems(),
-    db
-      .select()
-      .from(stockRequests)
-      .orderBy(desc(stockRequests.createdAt))
-      .limit(5),
+    getTeamStockRequests(7),
   ]);
 
   return {
@@ -1298,6 +1294,54 @@ export async function getDashboardStats() {
     lowStockItems,
     recentStockRequests,
   };
+}
+
+/**
+ * Everyone's stock requests from the last few days for the dashboard:
+ * who asked, the status, and — for declines — who declined and why.
+ */
+export async function getTeamStockRequests(days = 7) {
+  const db = await getDb();
+  if (!db) return [];
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const requester = alias(users, "team_requester");
+  const chef = alias(users, "team_chef");
+  const manager = alias(users, "team_manager");
+  const rows = await db
+    .select({
+      id: stockRequests.id,
+      itemName: stockRequests.itemName,
+      quantityNeeded: stockRequests.quantityNeeded,
+      unit: stockRequests.unit,
+      status: stockRequests.status,
+      createdAt: stockRequests.createdAt,
+      updatedAt: stockRequests.updatedAt,
+      chefRemarks: stockRequests.chefRemarks,
+      managerRemarks: stockRequests.managerRemarks,
+      submittedByName: requester.name,
+      chefName: chef.name,
+      managerName: manager.name,
+    })
+    .from(stockRequests)
+    .leftJoin(requester, eq(stockRequests.submittedById, requester.id))
+    .leftJoin(chef, eq(stockRequests.chefReviewedById, chef.id))
+    .leftJoin(manager, eq(stockRequests.managerReviewedById, manager.id))
+    .where(gte(stockRequests.createdAt, since))
+    .orderBy(desc(stockRequests.createdAt))
+    .limit(60);
+  return rows.map(row => ({
+    id: row.id,
+    itemName: row.itemName,
+    quantityNeeded: row.quantityNeeded,
+    unit: row.unit,
+    status: row.status,
+    createdAt: row.createdAt,
+    submittedByName: row.submittedByName,
+    declinedBy:
+      row.status === "manager_rejected" ? row.managerName : row.status === "chef_rejected" ? row.chefName : null,
+    declineReason:
+      row.status === "manager_rejected" ? row.managerRemarks : row.status === "chef_rejected" ? row.chefRemarks : null,
+  }));
 }
 
 export async function getUsageTrend(inventoryItemId?: number, days = 30) {
