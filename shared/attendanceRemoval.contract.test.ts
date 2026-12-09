@@ -22,7 +22,7 @@ describe("Attendance & Time removal contract", () => {
     expect(dashboard).not.toMatch(/pendingLeaves|recentLeaves|LEAVE_TYPE_LABELS|LEAVE_STATUS_COLORS|Pending Leaves|Recent Leave Filings/);
     expect(db).not.toMatch(/\b(?:leaveRequests|InsertLeaveRequest|LeaveRequest|getLeaveRequests|createLeaveRequest|updateLeaveRequest|pendingLeaves|recentLeaves)\b/);
     expect(rootRouter).not.toMatch(/leavesRouter|routers\/leaves|\bleaves\s*:/);
-    expect(dashboard).toContain("Recent Stock Requests");
+    expect(dashboard).toContain("Team stock requests");
     expect(db).toContain("recentStockRequests");
   });
 
