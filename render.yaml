@@ -2,7 +2,7 @@
 # In Render: New → Blueprint → pick this GitHub repo.
 services:
   - type: web
-    name: 10000reasons-ops
+    name: tenthousand-reasons
     runtime: node
     plan: free
     region: singapore

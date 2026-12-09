@@ -38,7 +38,7 @@ Never upload `.env` files, `.sql` files or export zips — they're blocked by `.
 | Setting | Value |
 |---|---|
 | `DATABASE_URL` | connection string from step 1 |
-| `APP_URL` | `https://10000reasons-ops.onrender.com` (use the address Render shows) |
+| `APP_URL` | `https://tenthousand-reasons.onrender.com` (use the address Render shows) |
 | `OWNER_EMAIL` | your Google email — always Manager; owner alerts are emailed here |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from step 6 (can be left blank at first) |
 | `SMTP_USER` / `SMTP_PASS` | from step 5 (can be left blank at first) |
@@ -47,7 +47,7 @@ Never upload `.env` files, `.sql` files or export zips — they're blocked by `.
 
 **Load your data and create your login (one time):**
 1. In Render → your service → **Environment**, copy the value of `SETUP_TOKEN`.
-2. Open `https://10000reasons-ops.onrender.com/setup`.
+2. Open `https://tenthousand-reasons.onrender.com/setup`.
 3. Paste the setup code, choose `database_dump.sql` from the newest Manus database export,
    and type the username and password you want for yourself.
 4. Press **Load data**. When it says *Done*, sign in with that username.
@@ -74,7 +74,7 @@ If it isn't set up, everything else still works (the bell and phone pop-ups don'
    your email as support/developer contact. Then **Publish app** so any staff Google account can sign in.
    Only name/email are requested, so Google doesn't need to review it.
 3. **Credentials → Create credentials → OAuth client ID** → *Web application*.
-   **Authorized redirect URI:** `https://10000reasons-ops.onrender.com/api/auth/google/callback`
+   **Authorized redirect URI:** `https://tenthousand-reasons.onrender.com/api/auth/google/callback`
 4. Copy the Client ID and Client secret into Render (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
    The "Sign in with Google" button appears automatically.
 
@@ -87,7 +87,7 @@ Render's 750 free hours a month are **shared by all your free services** (includ
 check-in app), so only keep it awake during working hours:
 
 1. Free account at **cron-job.org** → new cron job.
-2. URL `https://10000reasons-ops.onrender.com/healthz`, every **10 minutes**, only during
+2. URL `https://tenthousand-reasons.onrender.com/healthz`, every **10 minutes**, only during
    cafe hours (e.g. 6:00–22:00, Asia/Manila).
 
 ## 8. Staff accounts
