@@ -9,7 +9,7 @@ import { ENV } from "./env";
 
 const SESSION_ISSUER = "10000-reasons-ops";
 
-export type SessionPayload = { openId: string; name: string };
+export type SessionPayload = { openId: string; name: string; v: number };
 
 function getSessionSecret() {
   if (!ENV.cookieSecret || ENV.cookieSecret.length < 16) {
@@ -18,9 +18,9 @@ function getSessionSecret() {
   return new TextEncoder().encode(ENV.cookieSecret);
 }
 
-export async function createSessionToken(openId: string, name: string, expiresInMs = ONE_YEAR_MS) {
+export async function createSessionToken(openId: string, name: string, sessionVersion = 0, expiresInMs = ONE_YEAR_MS) {
   const expirationSeconds = Math.floor((Date.now() + expiresInMs) / 1000);
-  return new SignJWT({ openId, name })
+  return new SignJWT({ openId, name, v: sessionVersion })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(SESSION_ISSUER)
     .setExpirationTime(expirationSeconds)
@@ -34,9 +34,9 @@ export async function verifySession(token: string | undefined | null): Promise<S
       algorithms: ["HS256"],
       issuer: SESSION_ISSUER,
     });
-    const { openId, name } = payload as Record<string, unknown>;
+    const { openId, name, v } = payload as Record<string, unknown>;
     if (typeof openId !== "string" || !openId) return null;
-    return { openId, name: typeof name === "string" ? name : "" };
+    return { openId, name: typeof name === "string" ? name : "", v: typeof v === "number" ? v : 0 };
   } catch {
     return null;
   }
@@ -53,6 +53,8 @@ export async function authenticateRequest(req: Request): Promise<User> {
 
   const user = await db.getUserByOpenId(session.openId);
   if (!user) throw ForbiddenError("User not found");
+  // A password reset or change signs out every older session.
+  if ((user.sessionVersion ?? 0) !== session.v) throw ForbiddenError("Session ended");
 
   // Record activity at most once an hour to avoid a write on every request.
   const lastSeen = user.lastSignedIn ? new Date(user.lastSignedIn).getTime() : 0;

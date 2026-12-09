@@ -46,7 +46,8 @@ export function registerBackupRoute(app: Express) {
   app.get("/api/backup", async (req, res) => {
     let role = "";
     try {
-      role = (await authenticateRequest(req)).role;
+      const user = await authenticateRequest(req);
+      role = user.mustChangePassword ? "" : user.role;
     } catch {
       res.status(401).send("Please sign in.");
       return;

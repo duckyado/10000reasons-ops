@@ -18,7 +18,7 @@ import {
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { Users as UsersIcon, CheckCircle, Clock, UserPlus, KeyRound, Download, Pencil } from "lucide-react";
+import { Users as UsersIcon, CheckCircle, Clock, UserPlus, KeyRound, Download, Pencil, Copy } from "lucide-react";
 
 type Role = "staff" | "head_chef" | "manager";
 type ListedUser = {
@@ -27,6 +27,7 @@ type ListedUser = {
   email: string | null;
   username: string | null;
   hasPassword: boolean;
+  mustChangePassword?: number;
   loginMethod: string | null;
   role: string;
   isApproved: number;
@@ -41,6 +42,9 @@ function SignInMethods({ u }: { u: ListedUser }) {
         <span className="text-foreground">
           <KeyRound className="inline w-3 h-3 mr-1 -mt-0.5" />
           {u.username}
+          {u.mustChangePassword ? (
+            <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">temporary password</span>
+          ) : null}
         </span>
       )}
       {u.email && (
@@ -51,13 +55,78 @@ function SignInMethods({ u }: { u: ListedUser }) {
   );
 }
 
+function ResetPasswordDialog({ target, onClose }: { target: ListedUser | null; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const [result, setResult] = useState<{ name: string | null; username: string; tempPassword: string } | null>(null);
+  const reset = trpc.dashboard.resetPassword.useMutation({
+    onSuccess: data => {
+      setResult(data);
+      utils.dashboard.listUsers.invalidate();
+    },
+    onError: e => toast.error(e.message),
+  });
+  useEffect(() => setResult(null), [target]);
+  if (!target) return null;
+  const message = result
+    ? `Hi ${result.name?.split(" ")[0] ?? ""}! Your 10,000 Reasons login was reset.\nUsername: ${result.username}\nTemporary password: ${result.tempPassword}\nYou'll be asked to choose a new password when you sign in.`
+    : "";
+  return (
+    <Dialog open onOpenChange={v => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        {!result ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Reset password for {target.name ?? "this account"}?</DialogTitle>
+              <DialogDescription>
+                This makes a temporary password and signs them out on every device. When they sign in with it, they
+                must choose their own new password. Their account, role and history stay the same.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" onClick={onClose}>Cancel</Button>
+              <Button onClick={() => reset.mutate({ userId: target.id })} disabled={reset.isPending}>
+                <KeyRound className="mr-1.5 h-4 w-4" /> Reset password
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Temporary password ready</DialogTitle>
+              <DialogDescription>Give these to {result.name ?? "them"}. The password is shown only once.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 rounded-lg border bg-muted/40 p-4 font-mono text-sm">
+              <p>Username: <strong>{result.username}</strong></p>
+              <p>Temporary password: <strong className="text-base">{result.tempPassword}</strong></p>
+            </div>
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard?.writeText(message).then(
+                    () => toast.success("Copied — paste it in Messenger or SMS"),
+                    () => toast.error("Couldn't copy — please write it down")
+                  );
+                }}
+              >
+                <Copy className="mr-1.5 h-4 w-4" /> Copy message
+              </Button>
+              <Button onClick={onClose}>Done</Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const utils = trpc.useUtils();
   const [form, setForm] = useState({ name: "", username: "", password: "", email: "", role: "staff" as Role });
   const create = trpc.dashboard.createStaffAccount.useMutation({
     onSuccess: () => {
       utils.dashboard.listUsers.invalidate();
-      toast.success("Staff account created. Share the username and password with them.");
+      toast.success("Staff account created. Share the username and temporary password — they'll choose their own when they first sign in.");
       setForm({ name: "", username: "", password: "", email: "", role: "staff" });
       onOpenChange(false);
     },
@@ -68,7 +137,7 @@ function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add staff login</DialogTitle>
-          <DialogDescription>For staff who will sign in with a username and password. The account is approved right away.</DialogDescription>
+          <DialogDescription>For staff who sign in with a username and password. Approved right away; they choose their own password the first time they sign in.</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-3"
@@ -87,7 +156,7 @@ function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
               <Input id="new-username" autoCapitalize="none" placeholder="e.g. juan.dc" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="new-password">Password</Label>
+              <Label htmlFor="new-password">Temporary password</Label>
               <Input id="new-password" placeholder="6+ characters" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
             </div>
           </div>
@@ -141,7 +210,7 @@ function EditUserDialog({ target, onClose }: { target: ListedUser | null; onClos
         await saveLogin.mutateAsync({ userId: target.id, username, password: password || undefined });
       }
       await utils.dashboard.listUsers.invalidate();
-      toast.success(password ? "Saved. Share the new password with them." : "Saved");
+      toast.success(password ? "Saved. Share the temporary password — they'll choose their own at sign-in." : "Saved");
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save");
@@ -206,6 +275,7 @@ export default function Users() {
   const users = usersData as unknown as ListedUser[];
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<ListedUser | null>(null);
+  const [resetting, setResetting] = useState<ListedUser | null>(null);
   const utils = trpc.useUtils();
 
   const updateRole = trpc.dashboard.updateUserRole.useMutation({
@@ -247,6 +317,7 @@ export default function Users() {
         </div>
         <AddStaffDialog open={addOpen} onOpenChange={setAddOpen} />
         <EditUserDialog target={editing} onClose={() => setEditing(null)} />
+        <ResetPasswordDialog target={resetting} onClose={() => setResetting(null)} />
 
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           <Table>
@@ -345,7 +416,10 @@ export default function Users() {
                       )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{new Date(u.createdAt).toLocaleDateString()}</TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="Reset password (temporary)" aria-label={`Reset password for ${u.name ?? "account"}`} onClick={() => setResetting(u)}>
+                        <KeyRound className="w-4 h-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="Edit name, email or staff login" aria-label={`Edit ${u.name ?? "account"}`} onClick={() => setEditing(u)}>
                         <Pencil className="w-4 h-4" />
                       </Button>
@@ -358,7 +432,7 @@ export default function Users() {
         </div>
 
         <div className="bg-muted/40 border border-border rounded-lg p-4 text-sm text-muted-foreground">
-          <p><strong className="text-foreground">How it works:</strong> Staff can sign in two ways. <strong className="text-foreground">Google:</strong> the first time someone signs in with Google, they land on a waiting screen until you approve them here. <strong className="text-foreground">Staff login:</strong> use “Add staff login” to create a username and password — those accounts are approved right away. Use the ✏️ edit button to reset a forgotten password or give a Google user a staff login too. You can revoke access at any time.</p>
+          <p><strong className="text-foreground">How it works:</strong> Staff can sign in two ways. <strong className="text-foreground">Google:</strong> the first time someone signs in with Google, they land on a waiting screen until you approve them here. <strong className="text-foreground">Staff login:</strong> use “Add staff login” to create a username and password — those accounts are approved right away. Forgot password? Press the 🔑 button to make a temporary one — they choose their own at their next sign-in, so there's no need for a new account. Use ✏️ to change names, emails or usernames. You can revoke access at any time.</p>
           <p className="mt-2"><strong className="text-foreground">Backups:</strong> “Download backup” saves a complete copy of all app data. Keep one weekly somewhere safe (e.g. Google Drive).</p>
         </div>
       </div>

@@ -5,6 +5,8 @@ import * as db from "../db";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { googleLoginEnabled } from "../_core/env";
 import {
+  hashPassword,
+  MIN_PASSWORD_LENGTH,
   clearLoginFailures,
   isLoginLocked,
   normalizeUsername,
@@ -12,7 +14,7 @@ import {
   verifyPassword,
 } from "../_core/passwords";
 import { createSessionToken } from "../_core/sdk";
-import { publicProcedure, router } from "../_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 
 export const authRouter = router({
   me: publicProcedure.query(({ ctx }) => (ctx.user ? db.toSafeUser(ctx.user) : null)),
@@ -38,7 +40,35 @@ export const authRouter = router({
       }
       clearLoginFailures(keys);
       await db.touchUserLastSignedIn(user.id);
-      const token = await createSessionToken(user.openId, user.name ?? "");
+      const token = await createSessionToken(user.openId, user.name ?? "", user.sessionVersion ?? 0);
+      ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
+      return { success: true, mustChangePassword: Boolean(user.mustChangePassword) } as const;
+    }),
+
+  /** Staff choose their own password (required after a Manager reset). */
+  changePassword: protectedProcedure
+    .input(
+      z.object({
+        currentPassword: z.string().min(1).max(200),
+        newPassword: z
+          .string()
+          .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
+          .max(200),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.passwordHash) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This account signs in with Google and has no password." });
+      }
+      if (!(await verifyPassword(input.currentPassword, ctx.user.passwordHash))) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Your current (or temporary) password is not correct." });
+      }
+      if (input.newPassword === input.currentPassword) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a password different from the temporary one." });
+      }
+      const updated = await db.setOwnPassword(ctx.user.id, await hashPassword(input.newPassword));
+      // Keep this device signed in with the new session version.
+      const token = await createSessionToken(ctx.user.openId, ctx.user.name ?? "", updated?.sessionVersion ?? 0);
       ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
       return { success: true } as const;
     }),

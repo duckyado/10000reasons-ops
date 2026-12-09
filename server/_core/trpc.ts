@@ -16,6 +16,12 @@ const requireUser = t.middleware(async opts => {
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
+  if (ctx.user.mustChangePassword && !opts.path.startsWith("auth.")) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Please choose a new password before continuing.",
+    });
+  }
 
   return next({
     ctx: {

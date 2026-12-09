@@ -1,8 +1,10 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import NotificationBell from "@/components/NotificationBell";
+import { ChangePasswordForm } from "@/components/ChangePasswordForm";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEffect } from "react";
 import { useLocation, Link } from "wouter";
-import { Loader2, LayoutDashboard, Package, Scissors, ShoppingCart, CalendarDays, Users, LogOut, Menu, ClipboardList, Activity, History, BellRing, TicketPercent } from "lucide-react";
+import { Loader2, LayoutDashboard, Package, Scissors, ShoppingCart, CalendarDays, Users, LogOut, Menu, ClipboardList, Activity, History, BellRing, TicketPercent, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import PendingApproval from "@/pages/PendingApproval";
@@ -35,6 +37,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [, navigate] = useLocation();
   const [location] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
@@ -55,6 +58,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Block unapproved users — show waiting screen
   if ((user as { isApproved?: number }).isApproved !== 1) {
     return <PendingApproval />;
+  }
+
+  // After a Manager reset, nothing else opens until a new password is chosen.
+  if ((user as { mustChangePassword?: number }).mustChangePassword) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-sm space-y-5">
+          <div className="text-center space-y-1">
+            <img src="/logo.png" alt="10,000 Reasons Cafe" className="mx-auto h-16 w-56 rounded-xl object-cover object-[50%_52%]" />
+            <h1 className="pt-3 text-lg font-semibold">Choose your new password</h1>
+            <p className="text-sm text-muted-foreground">
+              Hi {user.name?.split(" ")[0] ?? "there"}! You signed in with a temporary password. Pick your own to continue.
+            </p>
+          </div>
+          <div className="rounded-xl border bg-card p-5 shadow-sm">
+            <ChangePasswordForm temporary />
+          </div>
+          <button onClick={() => logout()} className="mx-auto flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+            <LogOut className="w-4 h-4" /> Sign out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const role = user.role as string;
@@ -108,6 +134,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <NotificationBell className="hidden lg:inline-flex text-sidebar-foreground hover:bg-sidebar-accent" />
         </div>
+        {(user as { hasPassword?: boolean }).hasPassword && (
+          <button
+            onClick={() => setPasswordOpen(true)}
+            className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
+          >
+            <KeyRound className="w-4 h-4" />
+            Change password
+          </button>
+        )}
         <button
           onClick={() => logout()}
           className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
@@ -156,6 +191,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Change password</DialogTitle>
+          </DialogHeader>
+          <ChangePasswordForm temporary={false} onDone={() => setPasswordOpen(false)} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

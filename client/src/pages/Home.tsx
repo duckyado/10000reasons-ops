@@ -147,7 +147,7 @@ export default function Home() {
         </div>
 
         <p className="text-xs text-center text-muted-foreground">
-          No account or forgot your password? Ask your manager.
+          Forgot your password? Please don&apos;t make a new account — ask your manager to reset it.
         </p>
       </div>
     </div>

@@ -11,7 +11,7 @@ import {
   toSafeUser,
 } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
-import { hashPassword, isValidUsername, MIN_PASSWORD_LENGTH, normalizeUsername } from "../_core/passwords";
+import { generateTemporaryPassword, hashPassword, isValidUsername, MIN_PASSWORD_LENGTH, normalizeUsername } from "../_core/passwords";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
@@ -110,6 +110,30 @@ export const dashboardRouter = router({
         passwordHash: input.password ? await hashPassword(input.password) : undefined,
       });
       return { success: true };
+    }),
+
+  /**
+   * Forgot password: makes a temporary password (shown once to the Manager),
+   * signs the person out everywhere, and makes them choose a new one at sign-in.
+   * Accounts without a username get one from their name.
+   */
+  resetPassword: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      requireManager(ctx.user.role);
+      const target = await getUserById(input.userId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+      let username = target.username;
+      if (!username) {
+        const base =
+          normalizeUsername((target.name ?? "staff").split(/\s+/)[0] ?? "staff").replace(/[^a-z0-9._-]/g, "") || "staff";
+        const stem = base.length >= 3 ? base.slice(0, 28) : `${base}staff`;
+        username = stem;
+        for (let n = 2; await getUserByUsername(username); n++) username = `${stem}${n}`;
+      }
+      const tempPassword = generateTemporaryPassword();
+      await setUserStaffLogin(target.id, { username, passwordHash: await hashPassword(tempPassword) });
+      return { name: target.name, username, tempPassword };
     }),
 
   updateUserProfile: protectedProcedure

@@ -205,19 +205,39 @@ export async function createStaffLoginUser(input: {
     loginMethod: "password",
     role: input.role,
     isApproved: 1,
+    mustChangePassword: 1,
   });
   return getUserByUsername(input.username);
 }
 
-/** Give any account (including Google accounts) a staff login, or change it. */
+/**
+ * Give any account (including Google accounts) a staff login, or change it.
+ * A password set by a Manager is always temporary: the person must choose
+ * their own at the next sign-in, and older sign-ins are ended.
+ */
 export async function setUserStaffLogin(userId: number, input: { username?: string; passwordHash?: string }) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const set: Partial<InsertUser> = {};
+  const set: Record<string, unknown> = {};
   if (input.username !== undefined) set.username = input.username;
-  if (input.passwordHash !== undefined) set.passwordHash = input.passwordHash;
+  if (input.passwordHash !== undefined) {
+    set.passwordHash = input.passwordHash;
+    set.mustChangePassword = 1;
+    set.sessionVersion = sql`${users.sessionVersion} + 1`;
+  }
   if (Object.keys(set).length === 0) return;
-  await db.update(users).set(set).where(eq(users.id, userId));
+  await db.update(users).set(set as Partial<InsertUser>).where(eq(users.id, userId));
+}
+
+/** The person's own new password: clears the temporary flag, ends other sign-ins. */
+export async function setOwnPassword(userId: number, passwordHash: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db
+    .update(users)
+    .set({ passwordHash, mustChangePassword: 0, sessionVersion: sql`${users.sessionVersion} + 1` } as never)
+    .where(eq(users.id, userId));
+  return getUserById(userId);
 }
 
 export async function updateUserProfile(userId: number, input: { name?: string; email?: string | null }) {

@@ -6,6 +6,14 @@ const KEY_LENGTH = 64;
 
 export const MIN_PASSWORD_LENGTH = 6;
 
+const TEMP_WORDS = ["Brew", "Latte", "Mocha", "Bean", "Crema", "Roast", "Kape", "Cocoa", "Matcha", "Toast", "Honey", "Caramel"];
+/** Easy to read out loud or type on a phone, e.g. "Latte-4827". */
+export function generateTemporaryPassword() {
+  const word = TEMP_WORDS[randomBytes(1)[0] % TEMP_WORDS.length];
+  const digits = (randomBytes(4).readUInt32BE(0) % 9000) + 1000;
+  return `${word}-${digits}`;
+}
+
 /** Stored as "scrypt$<salt hex>$<hash hex>". */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

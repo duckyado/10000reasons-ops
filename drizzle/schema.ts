@@ -21,6 +21,10 @@ export const users = mysqlTable("users", {
   // Staff login (username + password). Null for Google-only accounts.
   username: varchar("username", { length: 64 }).unique(),
   passwordHash: varchar("passwordHash", { length: 255 }),
+  // 1 after a Manager reset: the person must choose a new password at sign-in.
+  mustChangePassword: int("mustChangePassword").default(0).notNull(),
+  // Raised on password reset/change so older sign-ins stop working.
+  sessionVersion: int("sessionVersion").default(0).notNull(),
   role: mysqlEnum("role", ["staff", "head_chef", "manager"]).default("staff").notNull(),
   isApproved: int("isApproved").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
