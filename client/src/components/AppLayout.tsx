@@ -66,7 +66,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen bg-background flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-sm space-y-5">
           <div className="text-center space-y-1">
-            <img src="/logo.png" alt="10,000 Reasons Cafe" className="mx-auto h-16 w-56 rounded-xl object-cover object-[50%_52%]" />
+            <img src="/logo.png" alt="10,000 Reasons Cafe" className="mx-auto h-16 w-56 rounded-xl object-contain bg-[#2b1d14]" />
             <h1 className="pt-3 text-lg font-semibold">Choose your new password</h1>
             <p className="text-sm text-muted-foreground">
               Hi {user.name?.split(" ")[0] ?? "there"}! You signed in with a temporary password. Pick your own to continue.
@@ -91,7 +91,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col h-full">
       {/* Logo */}
       <div className="px-3 py-4 border-b border-sidebar-border">
-        <img src="/logo.png" alt="10,000 Reasons Cafe — Not Just Coffee" className="w-full h-20 rounded-xl border border-[#d9b55a]/35 object-cover object-[50%_52%] shadow-[0_8px_24px_rgba(0,0,0,0.18)]" />
+        <img src="/logo.png" alt="10,000 Reasons Cafe — Not Just Coffee" className="w-full h-20 rounded-xl border border-[#d9b55a]/35 object-contain bg-[#2b1d14] shadow-[0_8px_24px_rgba(0,0,0,0.18)]" />
       </div>
 
       {/* Nav */}
@@ -182,7 +182,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="10,000 Reasons Cafe" className="w-28 h-9 rounded-lg border border-[#d9b55a]/35 object-cover object-[50%_52%]" />
+            <img src="/logo.png" alt="10,000 Reasons Cafe" className="w-28 h-9 rounded-lg border border-[#d9b55a]/35 object-contain bg-[#2b1d14]" />
           </div>
           <NotificationBell className="ml-auto" />
         </header>

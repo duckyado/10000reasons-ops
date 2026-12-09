@@ -74,7 +74,7 @@ export default function Home() {
           <img
             src="/logo.png"
             alt="10,000 Reasons Cafe — Not Just Coffee"
-            className="w-full max-w-[280px] h-24 rounded-xl border border-[#d9b55a]/35 object-cover object-[50%_52%] shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
+            className="w-full max-w-[280px] h-24 rounded-xl border border-[#d9b55a]/35 object-contain bg-[#2b1d14] shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
           />
           <p className="text-sm text-muted-foreground">Operations Platform</p>
         </div>
