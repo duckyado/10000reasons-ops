@@ -175,3 +175,40 @@ async function countRows(pool: Pool) {
   }
   return { tables: names.length, rows };
 }
+
+/**
+ * Owner lock-out rescue. In the hosting settings, add
+ *   OWNER_LOGIN_RESET = username:new-password
+ * and redeploy. On start-up the owner's account (OWNER_EMAIL) gets that
+ * username and password. Remove the setting afterwards.
+ */
+export async function applyOwnerLoginReset() {
+  const raw = (process.env.OWNER_LOGIN_RESET ?? "").trim();
+  if (!raw) return;
+  const split = raw.indexOf(":");
+  const username = normalizeUsername(split > 0 ? raw.slice(0, split) : "");
+  const password = split > 0 ? raw.slice(split + 1) : "";
+  if (!isValidUsername(username) || password.length < MIN_PASSWORD_LENGTH) {
+    console.warn("[Owner reset] OWNER_LOGIN_RESET must look like username:password (password 6+ characters).");
+    return;
+  }
+  if (!ENV.ownerEmail) {
+    console.warn("[Owner reset] Set OWNER_EMAIL so the owner's account can be found.");
+    return;
+  }
+  const owner = (await getUsersByEmail(ENV.ownerEmail))[0];
+  if (!owner) {
+    console.warn(`[Owner reset] No account with email ${ENV.ownerEmail}.`);
+    return;
+  }
+  const taken = await getUserByUsername(username);
+  if (taken && taken.id !== owner.id) {
+    console.warn(`[Owner reset] Username "${username}" belongs to another account; choose a different one.`);
+    return;
+  }
+  await setUserStaffLogin(owner.id, { username });
+  await setOwnPassword(owner.id, await hashPassword(password));
+  const pool = getPool();
+  await pool?.query("UPDATE users SET role = 'manager', isApproved = 1 WHERE id = ?", [owner.id]);
+  console.log(`[Owner reset] Owner can now sign in as "${username}". Remove OWNER_LOGIN_RESET from the settings.`);
+}

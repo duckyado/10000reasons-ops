@@ -8,7 +8,7 @@ import { registerBackupRoute } from "./backup";
 import { createContext } from "./context";
 import { ENV } from "./env";
 import { registerGoogleAuthRoutes } from "./googleAuth";
-import { registerSetupRoutes } from "./setup";
+import { applyOwnerLoginReset, registerSetupRoutes } from "./setup";
 import { upgradeSchema } from "./schemaUpgrade";
 import { serveStatic, setupVite } from "./vite";
 
@@ -23,6 +23,7 @@ async function startServer() {
   } else {
     try {
       await upgradeSchema(pool);
+      await applyOwnerLoginReset();
     } catch (error) {
       console.error("[Schema] Upgrade check failed:", error);
     }
