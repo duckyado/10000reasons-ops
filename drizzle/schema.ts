@@ -25,6 +25,8 @@ export const users = mysqlTable("users", {
   mustChangePassword: int("mustChangePassword").default(0).notNull(),
   // Raised on password reset/change so older sign-ins stop working.
   sessionVersion: int("sessionVersion").default(0).notNull(),
+  // Set when a Manager removes an account that has history: hidden, can't sign in.
+  removedAt: timestamp("removedAt"),
   role: mysqlEnum("role", ["staff", "head_chef", "manager"]).default("staff").notNull(),
   isApproved: int("isApproved").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

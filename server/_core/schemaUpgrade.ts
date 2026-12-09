@@ -41,6 +41,7 @@ const NEW_USER_COLUMNS: Record<string, string> = {
   passwordHash: "ALTER TABLE `users` ADD COLUMN `passwordHash` varchar(255) DEFAULT NULL",
   mustChangePassword: "ALTER TABLE `users` ADD COLUMN `mustChangePassword` int NOT NULL DEFAULT 0",
   sessionVersion: "ALTER TABLE `users` ADD COLUMN `sessionVersion` int NOT NULL DEFAULT 0",
+  removedAt: "ALTER TABLE `users` ADD COLUMN `removedAt` timestamp NULL DEFAULT NULL",
 };
 
 export async function upgradeSchema(pool: Pool) {

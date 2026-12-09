@@ -33,7 +33,7 @@ export const authRouter = router({
         });
       }
       const user = await db.getUserByUsername(username);
-      const ok = user ? await verifyPassword(input.password, user.passwordHash) : false;
+      const ok = user && !user.removedAt ? await verifyPassword(input.password, user.passwordHash) : false;
       if (!user || !ok) {
         recordLoginFailure(keys);
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Wrong username or password." });

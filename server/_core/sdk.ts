@@ -53,6 +53,7 @@ export async function authenticateRequest(req: Request): Promise<User> {
 
   const user = await db.getUserByOpenId(session.openId);
   if (!user) throw ForbiddenError("User not found");
+  if (user.removedAt) throw ForbiddenError("Account removed");
   // A password reset or change signs out every older session.
   if ((user.sessionVersion ?? 0) !== session.v) throw ForbiddenError("Session ended");
 

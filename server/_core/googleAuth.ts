@@ -94,6 +94,10 @@ export function registerGoogleAuthRoutes(app: Express) {
         name: typeof claims.name === "string" ? claims.name : null,
         isOwner: Boolean(ENV.ownerEmail) && email === ENV.ownerEmail,
       });
+      if (user.removedAt) {
+        backToLogin(res, "This account was removed. Please ask your manager.");
+        return;
+      }
       const token = await createSessionToken(user.openId, user.name ?? "", user.sessionVersion ?? 0);
       res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(req), maxAge: ONE_YEAR_MS });
       res.redirect(302, "/dashboard");

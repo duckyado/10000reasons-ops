@@ -18,7 +18,7 @@ import {
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { Users as UsersIcon, CheckCircle, Clock, UserPlus, KeyRound, Download, Pencil, Copy } from "lucide-react";
+import { Users as UsersIcon, CheckCircle, Clock, UserPlus, KeyRound, Download, Pencil, Copy, Trash2, RotateCcw } from "lucide-react";
 
 type Role = "staff" | "head_chef" | "manager";
 type ListedUser = {
@@ -28,6 +28,7 @@ type ListedUser = {
   username: string | null;
   hasPassword: boolean;
   mustChangePassword?: number;
+  removedAt?: string | Date | null;
   loginMethod: string | null;
   role: string;
   isApproved: number;
@@ -52,6 +53,64 @@ function SignInMethods({ u }: { u: ListedUser }) {
       )}
       {!hasStaffLogin && !u.email && <span className="text-muted-foreground">No sign-in yet — use Edit</span>}
     </div>
+  );
+}
+
+function DeleteUserDialog({ target, onClose }: { target: ListedUser | null; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const { data: history, isLoading } = trpc.dashboard.userHistory.useQuery(
+    { userId: target?.id ?? 0 },
+    { enabled: Boolean(target) }
+  );
+  const remove = trpc.dashboard.removeUser.useMutation({
+    onSuccess: result => {
+      utils.dashboard.listUsers.invalidate();
+      toast.success(
+        result.result === "deleted"
+          ? `${target?.name ?? "Account"} was deleted.`
+          : `${target?.name ?? "Account"} was removed. Their name stays on past records.`
+      );
+      onClose();
+    },
+    onError: e => toast.error(e.message),
+  });
+  if (!target) return null;
+  const hasHistory = (history?.length ?? 0) > 0;
+  return (
+    <Dialog open onOpenChange={v => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Delete {target.name ?? "this account"}?</DialogTitle>
+          <DialogDescription>
+            {isLoading
+              ? "Checking this account's records…"
+              : hasHistory
+                ? "This account has work history, so it will be removed instead of erased: hidden from lists, signed out and unable to sign in again. Their name stays on past records so your schedules, exports and stock history stay correct."
+                : "This account has no records anywhere, so it will be deleted permanently. This can't be undone."}
+          </DialogDescription>
+        </DialogHeader>
+        {hasHistory && (
+          <ul className="list-disc space-y-0.5 rounded-lg bg-muted/40 py-3 pl-8 pr-3 text-sm">
+            {history!.map(item => (
+              <li key={item.table}>
+                {item.count} {item.label}
+              </li>
+            ))}
+          </ul>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="destructive"
+            disabled={isLoading || remove.isPending}
+            onClick={() => remove.mutate({ userId: target.id })}
+          >
+            <Trash2 className="mr-1.5 h-4 w-4" />
+            {hasHistory ? "Remove account" : "Delete permanently"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -276,7 +335,18 @@ export default function Users() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<ListedUser | null>(null);
   const [resetting, setResetting] = useState<ListedUser | null>(null);
+  const [deleting, setDeleting] = useState<ListedUser | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
   const utils = trpc.useUtils();
+  const restore = trpc.dashboard.restoreUser.useMutation({
+    onSuccess: () => {
+      utils.dashboard.listUsers.invalidate();
+      toast.success("Account restored. Approve it to give access again.");
+    },
+    onError: e => toast.error(e.message),
+  });
+  const removedCount = users.filter(u => u.removedAt).length;
+  const visibleUsers = users.filter(u => (showRemoved ? true : !u.removedAt));
 
   const updateRole = trpc.dashboard.updateUserRole.useMutation({
     onSuccess: () => { utils.dashboard.listUsers.invalidate(); toast.success("Role updated"); },
@@ -288,7 +358,7 @@ export default function Users() {
     onError: (e) => toast.error(e.message),
   });
 
-  const pendingCount = users.filter((u) => !(u as { isApproved?: number }).isApproved).length;
+  const pendingCount = users.filter((u) => !u.removedAt && !(u as { isApproved?: number }).isApproved).length;
 
   return (
     <AppLayout>
@@ -318,7 +388,14 @@ export default function Users() {
         <AddStaffDialog open={addOpen} onOpenChange={setAddOpen} />
         <EditUserDialog target={editing} onClose={() => setEditing(null)} />
         <ResetPasswordDialog target={resetting} onClose={() => setResetting(null)} />
+        <DeleteUserDialog target={deleting} onClose={() => setDeleting(null)} />
 
+        {removedCount > 0 && (
+          <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" checked={showRemoved} onChange={e => setShowRemoved(e.target.checked)} />
+            Show removed accounts ({removedCount})
+          </label>
+        )}
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           <Table>
             <TableHeader>
@@ -335,16 +412,32 @@ export default function Users() {
             <TableBody>
               {isLoading ? (
                 <TableRow><TableCell colSpan={7} className="text-center py-12 text-muted-foreground">Loading users...</TableCell></TableRow>
-              ) : users.length === 0 ? (
+              ) : visibleUsers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                     <UsersIcon className="w-10 h-10 mx-auto mb-2 opacity-30" />
                     <p>No users yet. Staff will appear here after signing in.</p>
                   </TableCell>
                 </TableRow>
-              ) : users.map((u) => {
+              ) : visibleUsers.map((u) => {
                 const isApproved = !!(u as { isApproved?: number }).isApproved;
                 const isMe = u.id === user?.id;
+                if (u.removedAt) {
+                  return (
+                    <TableRow key={u.id} className="bg-muted/40 text-muted-foreground">
+                      <TableCell colSpan={6}>
+                        <span className="font-medium line-through">{u.name ?? "Unnamed"}</span>
+                        <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">Removed {new Date(u.removedAt).toLocaleDateString()}</span>
+                        <span className="ml-2 text-xs">Can't sign in · name kept on past records</span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={() => restore.mutate({ userId: u.id })} disabled={restore.isPending}>
+                          <RotateCcw className="w-3.5 h-3.5" /> Restore
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
                 return (
                   <TableRow key={u.id} className={`hover:bg-muted/30 transition-colors ${!isApproved ? "bg-yellow-50/50" : ""}`}>
                     <TableCell>
@@ -423,6 +516,11 @@ export default function Users() {
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="Edit name, email or staff login" aria-label={`Edit ${u.name ?? "account"}`} onClick={() => setEditing(u)}>
                         <Pencil className="w-4 h-4" />
                       </Button>
+                      {!isMe && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-700 hover:text-red-800" title="Delete account" aria-label={`Delete ${u.name ?? "account"}`} onClick={() => setDeleting(u)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
@@ -432,7 +530,7 @@ export default function Users() {
         </div>
 
         <div className="bg-muted/40 border border-border rounded-lg p-4 text-sm text-muted-foreground">
-          <p><strong className="text-foreground">How it works:</strong> Staff can sign in two ways. <strong className="text-foreground">Google:</strong> the first time someone signs in with Google, they land on a waiting screen until you approve them here. <strong className="text-foreground">Staff login:</strong> use “Add staff login” to create a username and password — those accounts are approved right away. Forgot password? Press the 🔑 button to make a temporary one — they choose their own at their next sign-in, so there's no need for a new account. Use ✏️ to change names, emails or usernames. You can revoke access at any time.</p>
+          <p><strong className="text-foreground">How it works:</strong> Staff can sign in two ways. <strong className="text-foreground">Google:</strong> the first time someone signs in with Google, they land on a waiting screen until you approve them here. <strong className="text-foreground">Staff login:</strong> use “Add staff login” to create a username and password — those accounts are approved right away. Forgot password? Press the 🔑 button to make a temporary one — they choose their own at their next sign-in, so there's no need for a new account. Use ✏️ to change names, emails or usernames. 🗑 deletes an account: if it has no records it's erased; if it has history it's removed (hidden, can't sign in) and the name stays on past records. You can revoke access at any time.</p>
           <p className="mt-2"><strong className="text-foreground">Backups:</strong> “Download backup” saves a complete copy of all app data. Keep one weekly somewhere safe (e.g. Google Drive).</p>
         </div>
       </div>

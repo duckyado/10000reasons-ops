@@ -9,7 +9,11 @@ import {
   setUserStaffLogin,
   updateUserProfile,
   toSafeUser,
+  userHistory,
+  removeUserAccount,
+  restoreUserAccount,
 } from "../db";
+import { ENV } from "../_core/env";
 import { protectedProcedure, router } from "../_core/trpc";
 import { generateTemporaryPassword, hashPassword, isValidUsername, MIN_PASSWORD_LENGTH, normalizeUsername } from "../_core/passwords";
 import { z } from "zod";
@@ -134,6 +138,34 @@ export const dashboardRouter = router({
       const tempPassword = generateTemporaryPassword();
       await setUserStaffLogin(target.id, { username, passwordHash: await hashPassword(tempPassword) });
       return { name: target.name, username, tempPassword };
+    }),
+
+  /** What a Delete would do: how much history the account has. */
+  userHistory: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      requireManager(ctx.user.role);
+      return userHistory(input.userId);
+    }),
+
+  removeUser: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      requireManager(ctx.user.role);
+      if (input.userId === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "You can't delete your own account." });
+      const target = await getUserById(input.userId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+      if (ENV.ownerEmail && target.email?.toLowerCase() === ENV.ownerEmail)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The owner's account can't be deleted." });
+      return removeUserAccount(input.userId);
+    }),
+
+  restoreUser: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      requireManager(ctx.user.role);
+      await restoreUserAccount(input.userId);
+      return { success: true };
     }),
 
   updateUserProfile: protectedProcedure

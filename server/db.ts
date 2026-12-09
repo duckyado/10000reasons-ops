@@ -2178,3 +2178,75 @@ export async function saveCountHistoryEntry(
     sessionLabel: sessionLabel ?? "Manual Edit",
   } as any);
 }
+
+// ─── Removing accounts ───────────────────────────────────────────────────────
+/** Tables that only belong to the account itself and go with it on delete. */
+const OWN_TABLES = new Set(["user_notifications", "push_subscriptions"]);
+const FRIENDLY_TABLE: Record<string, string> = {
+  roster_shifts: "schedule entries",
+  stock_requests: "stock requests",
+  audit_log: "activity log entries",
+  roster_audit_events: "schedule history entries",
+  roster_change_requests: "schedule change requests",
+  inventory_counts: "inventory counts",
+};
+
+/**
+ * Every place an account appears in the records (schedules, requests, counts,
+ * logs…), found by column name so new tables are covered automatically.
+ */
+export async function userHistory(userId: number) {
+  const pool = getPool();
+  if (!pool) return [];
+  const [columns] = await pool.query(
+    `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME <> 'users'
+       AND (COLUMN_NAME = 'userId' OR COLUMN_NAME LIKE '%UserId' OR COLUMN_NAME LIKE '%ById')`
+  );
+  const counts = new Map<string, number>();
+  for (const { t, c } of columns as { t: string; c: string }[]) {
+    if (OWN_TABLES.has(t)) continue;
+    const [rows] = await pool.query(`SELECT COUNT(*) AS n FROM \`${t}\` WHERE \`${c}\` = ?`, [userId]);
+    const n = Number((rows as { n: number }[])[0]?.n ?? 0);
+    if (n) counts.set(t, (counts.get(t) ?? 0) + n);
+  }
+  return Array.from(counts.entries())
+    .map(([table, count]) => ({ table, label: FRIENDLY_TABLE[table] ?? table.replace(/_/g, " "), count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+/** No history → deleted for good. History → hidden and signed out, records keep the name. */
+export async function removeUserAccount(userId: number) {
+  const pool = getPool();
+  if (!pool) throw new Error("DB unavailable");
+  const history = await userHistory(userId);
+  if (history.length === 0) {
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      for (const table of Array.from(OWN_TABLES)) await connection.query(`DELETE FROM \`${table}\` WHERE userId = ?`, [userId]).catch(() => undefined);
+      await connection.query("DELETE FROM users WHERE id = ?", [userId]);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    return { result: "deleted" as const, history };
+  }
+  await pool.query(
+    `UPDATE users SET removedAt = NOW(), isApproved = 0, passwordHash = NULL, username = NULL,
+       mustChangePassword = 0, sessionVersion = sessionVersion + 1 WHERE id = ?`,
+    [userId]
+  );
+  await pool.query("DELETE FROM push_subscriptions WHERE userId = ?", [userId]);
+  return { result: "removed" as const, history };
+}
+
+/** Brings a removed account back as "awaiting approval". */
+export async function restoreUserAccount(userId: number) {
+  const pool = getPool();
+  if (!pool) throw new Error("DB unavailable");
+  await pool.query("UPDATE users SET removedAt = NULL WHERE id = ?", [userId]);
+}
