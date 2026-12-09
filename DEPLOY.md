@@ -20,18 +20,9 @@ Keep the Manus version running until step 9. Nothing here changes it.
    `mysql://xxxx.root:PASSWORD@gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/cafe_ops`
    Keep it private — it is the key to all the data.
 
-## 2. Load the data from Manus (about 2 min)
+## 2. Load the data from Manus — done later, in the browser
 
-Use the newest **Database Export** from Manus (`database_dump.sql` inside the zip). From the
-project folder on a computer with Node.js 20+:
-
-```bash
-pnpm install
-DATABASE_URL="(connection string from step 1)" pnpm db:import path/to/database_dump.sql
-```
-
-It prints `Done: 32 tables, … rows`. It refuses to run if the database already has tables,
-so it can never overwrite anything. (Claude can run this step for you.)
+No tools needed. After step 4 the site has a one-time **/setup** page (see step 4).
 
 ## 3. Code — GitHub (about 3 min)
 
@@ -52,14 +43,18 @@ Never upload `.env` files, `.sql` files or export zips — they're blocked by `.
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from step 6 (can be left blank at first) |
 | `SMTP_USER` / `SMTP_PASS` | from step 5 (can be left blank at first) |
 
-`JWT_SECRET` is generated automatically. After the first deploy, open the site: you should
-see the sign-in page. The first start adds the new tables (notifications, staff logins).
+`JWT_SECRET` and `SETUP_TOKEN` are generated automatically.
 
-**To get in the first time** (before Google is set up), give your own account a staff login:
+**Load your data and create your login (one time):**
+1. In Render → your service → **Environment**, copy the value of `SETUP_TOKEN`.
+2. Open `https://10000reasons-ops.onrender.com/setup`.
+3. Paste the setup code, choose `database_dump.sql` from the newest Manus database export,
+   and type the username and password you want for yourself.
+4. Press **Load data**. When it says *Done*, sign in with that username.
 
-```bash
-DATABASE_URL="(connection string)" pnpm set-login your.email@gmail.com jus "a-strong-password"
-```
+The setup page only works on an empty database. Once data is loaded it shows
+"Setup is finished" and can't overwrite anything. If a load fails, nothing is kept, so
+you can just try again.
 
 ## 5. Email — Gmail App Password (about 5 min)
 
@@ -99,7 +94,8 @@ check-in app), so only keep it awake during working hours:
 
 - **Google users** — just tap "Sign in with Google".
 - **Others** — Manage Users → **Add staff login** (username + password, approved right away).
-- **Forgot password** — Manage Users → ✏️ → type a new password.
+- **Forgot password** — Manage Users → 🔑 → give them the temporary password. They choose
+  their own when they sign in, and they're signed out on other devices. No new account needed.
 - **Phone pop-ups** — each staff member taps the 🔔 → **Turn on phone pop-ups** once per phone.
   iPhone: first Share → **Add to Home Screen**, open from the Home Screen icon, then turn on.
 
@@ -109,14 +105,14 @@ The export is a snapshot. To bring over everything entered on Manus since then:
 
 1. Tell staff to stop using the Manus site.
 2. Take a **fresh Database Export** in Manus.
-3. Empty the TiDB database (`DROP DATABASE cafe_ops; CREATE DATABASE cafe_ops;`) and repeat step 2
-   with the new file. Then in Render: **Manual Deploy → Restart service**.
+3. Empty the TiDB database (`DROP DATABASE cafe_ops; CREATE DATABASE cafe_ops;` in the SQL Editor),
+   then open `/setup` again and load the new file.
 4. Share the new link with staff. Keep Manus for a week as a fallback, then retire it.
 
 ## 10. Backups (weekly, 1 min)
 
 Manage Users → **Download backup** → save the `.sql` file to Google Drive.
-To restore: empty database → `pnpm db:import that-file.sql` (same as step 2).
+To restore: empty the database, then load the backup file at `/setup` (same as first setup).
 
 ---
 

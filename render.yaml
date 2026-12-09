@@ -14,6 +14,9 @@ services:
         value: "22"
       - key: JWT_SECRET
         generateValue: true
+      # One-time code for the /setup page (loads data into an empty database)
+      - key: SETUP_TOKEN
+        generateValue: true
       - key: DATABASE_URL
         sync: false
       - key: APP_URL

@@ -49,7 +49,7 @@ export async function upgradeSchema(pool: Pool) {
   );
   const tables = new Set((tableRows as { name: string }[]).map(row => row.name));
   if (!tables.has("users")) {
-    console.warn("[Schema] The database has no app tables yet. Import the Manus export first (see DEPLOY.md).");
+    console.warn("[Schema] The database has no app tables yet. Open /setup on the site to load the Manus export (see DEPLOY.md).");
     return { ready: false };
   }
 
