@@ -23,7 +23,7 @@ export const authRouter = router({
   config: publicProcedure.query(() => ({ googleEnabled: googleLoginEnabled(), emailEnabled: emailEnabled() })),
 
   login: publicProcedure
-    .input(z.object({ username: z.string().min(1).max(64), password: z.string().min(1).max(200) }))
+    .input(z.object({ username: z.string().min(1).max(320), password: z.string().min(1).max(200) }))
     .mutation(async ({ input, ctx }) => {
       const username = normalizeUsername(input.username);
       const keys = [`u:${username}`, `ip:${ctx.req.ip ?? "unknown"}`];
@@ -33,7 +33,12 @@ export const authRouter = router({
           message: "Too many wrong attempts. Please wait 15 minutes or ask your manager to reset your password.",
         });
       }
-      const user = await db.getUserByUsername(username);
+      // Accept the username, or the email address on the account.
+      let user = await db.getUserByUsername(username);
+      if (!user && username.includes("@")) {
+        const matches = await db.getUsersByEmail(username);
+        user = matches.find(candidate => candidate.passwordHash && !candidate.removedAt) ?? matches[0];
+      }
       const ok = user && !user.removedAt ? await verifyPassword(input.password, user.passwordHash) : false;
       if (!user || !ok) {
         recordLoginFailure(keys);

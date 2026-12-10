@@ -61,7 +61,7 @@ export default function Home() {
     e.preventDefault();
     setError(null);
     if (!username.trim() || !password) {
-      setError("Enter your username and password.");
+      setError("Enter your username (or email) and password.");
       return;
     }
     login.mutate({ username: username.trim(), password });
@@ -107,7 +107,7 @@ export default function Home() {
 
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="username">Username</Label>
+              <Label htmlFor="username">Username or email</Label>
               <Input
                 id="username"
                 autoComplete="username"
@@ -196,7 +196,12 @@ function ForgotPassword({ emailEnabled }: { emailEnabled: boolean }) {
             </div>
           </form>
         )
-      ) : null}
+      ) : (
+        <p className="text-muted-foreground">
+          <strong className="text-foreground">Owner:</strong> email reset isn&apos;t turned on yet (it needs the site&apos;s Gmail
+          settings). Use the reset in the hosting settings for now.
+        </p>
+      )}
     </div>
   );
 }

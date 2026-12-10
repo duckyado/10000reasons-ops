@@ -510,9 +510,11 @@ export default function Users() {
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{new Date(u.createdAt).toLocaleDateString()}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" title="Reset password (temporary)" aria-label={`Reset password for ${u.name ?? "account"}`} onClick={() => setResetting(u)}>
-                        <KeyRound className="w-4 h-4" />
-                      </Button>
+                      {!isMe && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" title="Reset password (temporary)" aria-label={`Reset password for ${u.name ?? "account"}`} onClick={() => setResetting(u)}>
+                          <KeyRound className="w-4 h-4" />
+                        </Button>
+                      )}
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="Edit name, email or staff login" aria-label={`Edit ${u.name ?? "account"}`} onClick={() => setEditing(u)}>
                         <Pencil className="w-4 h-4" />
                       </Button>

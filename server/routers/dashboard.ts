@@ -125,6 +125,8 @@ export const dashboardRouter = router({
     .input(z.object({ userId: z.number() }))
     .mutation(async ({ input, ctx }) => {
       requireManager(ctx.user.role);
+      if (input.userId === ctx.user.id)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Use “Change password” in the menu for your own account." });
       const target = await getUserById(input.userId);
       if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
       let username = target.username;
