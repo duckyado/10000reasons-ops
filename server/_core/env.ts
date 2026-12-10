@@ -23,7 +23,13 @@ export const ENV = {
   smtpUser: trimmed(process.env.SMTP_USER),
   smtpPass: trimmed(process.env.SMTP_PASS).replace(/\s+/g, ""),
   mailFrom: trimmed(process.env.MAIL_FROM),
+
+  // Free Render plans block email ports, so mail can also go through a small
+  // Google Apps Script "web app" that sends from your Gmail over HTTPS.
+  mailWebhookUrl: trimmed(process.env.MAIL_WEBHOOK_URL),
+  mailWebhookSecret: trimmed(process.env.MAIL_WEBHOOK_SECRET),
 };
 
 export const googleLoginEnabled = () => Boolean(ENV.googleClientId && ENV.googleClientSecret);
-export const emailEnabled = () => Boolean(ENV.smtpUser && ENV.smtpPass);
+export const webhookMailEnabled = () => Boolean(ENV.mailWebhookUrl && ENV.mailWebhookSecret);
+export const emailEnabled = () => webhookMailEnabled() || Boolean(ENV.smtpUser && ENV.smtpPass);

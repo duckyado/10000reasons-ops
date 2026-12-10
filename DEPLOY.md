@@ -56,16 +56,24 @@ The setup page only works on an empty database. Once data is loaded it shows
 "Setup is finished" and can't overwrite anything. If a load fails, nothing is kept, so
 you can just try again.
 
-## 5. Email — Gmail App Password (about 5 min)
+## 5. Email — sent from your Gmail through Google Apps Script (about 10 min)
 
-Best: make a dedicated Gmail for the cafe (e.g. `10000reasons.ops@gmail.com`).
+Render's free plan blocks normal email sending (SMTP), so the site hands each email to a
+small script in your Google account, which sends it from your Gmail.
 
-1. In that Google account, turn on **2-Step Verification**.
-2. Go to **myaccount.google.com/apppasswords** → create one named "Cafe app".
-3. Put the Gmail address in `SMTP_USER` and the 16-letter password in `SMTP_PASS` on Render.
+1. Render → service → **Environment** → **Edit** → add `MAIL_WEBHOOK_SECRET` and click
+   **Generate** for its value. Copy that value. (Don't save yet.)
+2. Open **script.google.com** (signed in to the Gmail that should send) → **New project**.
+   Delete what's there and paste the contents of `docs/gmail-mail-script.gs`.
+   Replace `PASTE_THE_SAME_SECRET_AS_MAIL_WEBHOOK_SECRET_HERE` with the secret (keep the quotes). Save.
+3. Choose the function **testSend** → **Run** → allow the permissions (if Google says it
+   isn't verified: **Advanced → Go to … (unsafe)** — it's your own script). Check your inbox.
+4. **Deploy → New deployment →** type **Web app** · Execute as **Me** · Who has access
+   **Anyone** → **Deploy** → copy the **Web app URL** (ends in `/exec`).
+5. Back in Render: add `MAIL_WEBHOOK_URL` = that URL → **Save, rebuild, and deploy**.
 
-Sends: decline emails to staff who have an email on their account, and owner alerts to `OWNER_EMAIL`.
-If it isn't set up, everything else still works (the bell and phone pop-ups don't need email).
+Gmail allows about 100 emails a day this way — plenty for resets, declines and owner alerts.
+If you ever change the secret, update it in both places.
 
 ## 6. "Sign in with Google" (about 10 min)
 
