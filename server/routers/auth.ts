@@ -2,8 +2,9 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import * as db from "../db";
-import { getSessionCookieOptions } from "../_core/cookies";
-import { googleLoginEnabled } from "../_core/env";
+import { getPublicBaseUrl, getSessionCookieOptions } from "../_core/cookies";
+import { completeOwnerReset, ownerResetInfo, requestOwnerReset } from "../_core/ownerReset";
+import { emailEnabled, ENV, googleLoginEnabled } from "../_core/env";
 import {
   hashPassword,
   MIN_PASSWORD_LENGTH,
@@ -19,7 +20,7 @@ import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 export const authRouter = router({
   me: publicProcedure.query(({ ctx }) => (ctx.user ? db.toSafeUser(ctx.user) : null)),
 
-  config: publicProcedure.query(() => ({ googleEnabled: googleLoginEnabled() })),
+  config: publicProcedure.query(() => ({ googleEnabled: googleLoginEnabled(), emailEnabled: emailEnabled() })),
 
   login: publicProcedure
     .input(z.object({ username: z.string().min(1).max(64), password: z.string().min(1).max(200) }))
@@ -71,6 +72,32 @@ export const authRouter = router({
       const token = await createSessionToken(ctx.user.openId, ctx.user.name ?? "", updated?.sessionVersion ?? 0);
       ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
       return { success: true } as const;
+    }),
+
+  /** Owner only: emails a one-time reset link to OWNER_EMAIL. Always answers the same way. */
+  requestOwnerReset: publicProcedure
+    .input(z.object({ email: z.string().max(320) }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        await requestOwnerReset(input.email, getPublicBaseUrl(ctx.req, ENV.appUrl));
+      } catch (error) {
+        console.warn("[Owner reset] Email failed:", String(error));
+      }
+      return { ok: true } as const;
+    }),
+
+  ownerResetInfo: publicProcedure
+    .input(z.object({ token: z.string().max(200) }))
+    .query(async ({ input }) => ownerResetInfo(input.token)),
+
+  completeOwnerReset: publicProcedure
+    .input(z.object({ token: z.string().max(200), username: z.string().max(64), password: z.string().max(200) }))
+    .mutation(async ({ input }) => {
+      try {
+        return await completeOwnerReset(input.token, input.username, input.password);
+      } catch (error) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: (error as Error).message });
+      }
     }),
 
   logout: publicProcedure.mutation(({ ctx }) => {

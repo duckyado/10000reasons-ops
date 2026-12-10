@@ -187,7 +187,8 @@ export async function applyOwnerLoginReset() {
   if (!raw) return;
   const split = raw.indexOf(":");
   const username = normalizeUsername(split > 0 ? raw.slice(0, split) : "");
-  const password = split > 0 ? raw.slice(split + 1) : "";
+  // Spaces around the colon are almost always typing slips, never part of the password.
+  const password = split > 0 ? raw.slice(split + 1).trim() : "";
   if (!isValidUsername(username) || password.length < MIN_PASSWORD_LENGTH) {
     console.warn("[Owner reset] OWNER_LOGIN_RESET must look like username:password (password 6+ characters).");
     return;

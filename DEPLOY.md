@@ -80,6 +80,12 @@ If it isn't set up, everything else still works (the bell and phone pop-ups don'
 
 Existing Manus users who signed in with Google are matched by email and keep their role.
 
+### Owner forgot the password
+- With email set up (step 5): sign-in page → **Forgot your password?** → type the owner email →
+  open the link (valid 30 minutes, works once) → choose username and password.
+- Without email: Render → Environment → add `OWNER_LOGIN_RESET` = `username:newpassword`, deploy,
+  sign in, then delete the setting and save.
+
 ## 7. Keep it awake during cafe hours (optional, 5 min)
 
 The free plan sleeps after 15 minutes of no visits; the next visit waits about a minute.

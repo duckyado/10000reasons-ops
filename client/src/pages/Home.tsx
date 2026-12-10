@@ -146,10 +146,57 @@ export default function Home() {
           </form>
         </div>
 
-        <p className="text-xs text-center text-muted-foreground">
-          Forgot your password? Please don&apos;t make a new account — ask your manager to reset it.
-        </p>
+        <ForgotPassword emailEnabled={Boolean(config?.emailEnabled)} />
       </div>
+    </div>
+  );
+}
+
+function ForgotPassword({ emailEnabled }: { emailEnabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const request = trpc.auth.requestOwnerReset.useMutation({ onSuccess: () => setSent(true) });
+  if (!open) {
+    return (
+      <p className="text-xs text-center text-muted-foreground">
+        <button type="button" className="underline" onClick={() => setOpen(true)}>
+          Forgot your password?
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 text-sm space-y-3">
+      <p>
+        <strong>Staff:</strong> please don&apos;t make a new account — ask your manager to reset your password. You&apos;ll
+        get a temporary one.
+      </p>
+      {emailEnabled ? (
+        sent ? (
+          <p className="text-emerald-800">
+            If that&apos;s the owner&apos;s email, a reset link is on its way. Check your inbox (and spam). It works for 30 minutes.
+          </p>
+        ) : (
+          <form
+            className="space-y-2"
+            onSubmit={e => {
+              e.preventDefault();
+              if (email.trim()) request.mutate({ email: email.trim() });
+            }}
+          >
+            <Label htmlFor="owner-email">
+              <strong>Owner:</strong> get a reset link by email
+            </Label>
+            <div className="flex gap-2">
+              <Input id="owner-email" type="email" placeholder="Owner email" value={email} onChange={e => setEmail(e.target.value)} />
+              <Button type="submit" variant="outline" disabled={request.isPending}>
+                Send link
+              </Button>
+            </div>
+          </form>
+        )
+      ) : null}
     </div>
   );
 }

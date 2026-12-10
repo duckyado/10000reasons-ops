@@ -33,7 +33,8 @@ ${input.link ? `<p style="margin:16px 0"><a href="${escapeHtml(input.link)}" sty
 <p style="margin:20px 0 0;color:#8a7764;font-size:12px">10,000 Reasons Operations</p></div>`;
   try {
     await mail.sendMail({
-      from: ENV.mailFrom || `10,000 Reasons Operations <${ENV.smtpUser}>`,
+      // An object keeps the comma in "10,000" from splitting the sender name.
+      from: ENV.mailFrom || { name: "10,000 Reasons Operations", address: ENV.smtpUser },
       to: input.to,
       subject: input.subject,
       text,
